@@ -1,0 +1,13 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.env
+# Your real resume stays on your machine. data/resume.example.md is the committed sample.
+data/resume.md
+# Seen jobs and Save / Not interested feedback.
+*.sqlite3
+evals/results/

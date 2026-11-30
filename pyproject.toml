@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-hunt-agent"
+version = "0.1.0"
+description = "A multi-agent job search pipeline: collect listings, filter by salary and work mode, score fit against a resume, and send a Telegram digest."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.14",
+    "langgraph>=1.2",
+    "pydantic>=2.10",
+    "requests>=2.32",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+job-hunt = "job_hunt_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["job_hunt_agent*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
