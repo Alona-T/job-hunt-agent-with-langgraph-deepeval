@@ -1,139 +1,151 @@
 # Job Hunt Agent
 
-A small multi-agent pipeline that looks for jobs for me every day. It pulls new listings from job APIs, reads each one with Claude to find the salary and whether it is remote, scores how well it fits my resume, and sends the ones worth reading to Telegram, each with **Save** and **Not interested** buttons.
+An agent that looks for jobs for you. It scans job boards and your LinkedIn alert emails, keeps the jobs that pass your filters, and asks you about each one on Telegram. Say **Yes** and it tailors your CV to that job, sends you the PDF and adds a row to your spreadsheet. Say **No** and the job goes to a Rejected tab.
 
-It runs fully offline too: with no API keys it uses sample listings and a rule-based analyst, so you can clone it and try it in a minute.
+It never applies to a job or contacts an employer. You do that.
 
-## What reaches me
+Built with [LangGraph](https://langchain-ai.github.io/langgraph/) and tested with [DeepEval](https://deepeval.com/). Works with Claude, OpenAI, Gemini or a local model.
 
-The rules are in code ([`policy.py`](job_hunt_agent/policy.py)), not in a prompt, so the model can't relax them and the evals can check them.
+## Try it in two minutes
 
-| Rule | Setting |
-| --- | --- |
-| Role | Title matches a target role: QA, SDET, test automation, quality, AI / LLM / ML engineer |
-| Work mode | Remote anywhere. Hybrid or onsite only in Greater Vancouver |
-| Salary under CAD 130k | Hidden |
-| CAD 130k-150k | "Maybe" |
-| CAD 150k+ | "Top", sent first |
-| No salary posted | "Salary not posted" bucket, sent last |
-| Fit | At least 50/100 against the resume |
-
-A range is judged by its top, because that's what you can negotiate toward. Hourly, monthly and USD salaries are converted to an annual CAD figure (2,080 hours a year, USD × 1.37). Adzuna's *predicted* salaries count as no salary, so a guess can't push a job into the top bucket. Thresholds are in [`config.py`](job_hunt_agent/config.py).
-
-## How it works
-
-```
-             ┌──────────────┐    ┌───────────┐   Send per job   ┌─────────────┐    ┌──────┐    ┌──────────────┐
- START ────> │  Collector   │──> │ skip seen │ ───────────────> │   Analyst   │──> │ rank │──> │   Notifier   │──> END
-             │ JSearch,     │    │ (SQLite)  │                  │ Claude, or  │    └──────┘    │ Telegram,    │
-             │ Adzuna, mock │    └───────────┘                  │ rules       │                │ email, stdout│
-             └──────────────┘                                   └─────────────┘                └──────────────┘
-```
-
-It's built with [LangGraph](https://langchain-ai.github.io/langgraph/) ([`graph.py`](job_hunt_agent/graph.py)):
-
-1. **Collector** ([`collector.py`](job_hunt_agent/collector.py)) queries every source that has a key, then removes duplicates: the same posting often turns up on several boards. If one source fails, the others still run, and the error is reported at the end.
-2. **Skip seen.** Jobs already analyzed in an earlier run are skipped, so each listing costs one Claude call, ever.
-3. **Analyst** ([`analyst.py`](job_hunt_agent/analyst.py)) runs once per listing, in parallel, through LangGraph's `Send` API. It asks Claude (`claude-opus-5-5`) for a typed `Extraction` using [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs): salary as written, currency, pay period, work mode, city, a 0-100 fit score and reasons. Claude reports facts, and code does the conversion and the keep / hide decision. A salary the API already gives in structured fields wins over anything read from the text. The resume sits in a cached system block, so after the first listing it's read from the prompt cache. If Claude errors, that listing falls back to the rule-based analyst.
-4. **Rank** sorts top, then maybe, then no salary, and by fit within each bucket.
-5. **Notifier** sends one Telegram message per job. `job-hunt bot` listens for button presses and records them in SQLite; `job-hunt saved` lists what you saved. An email digest is optional.
-
-### Where the jobs come from
-
-- **[JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch)** on RapidAPI returns Google for Jobs results, which include postings from LinkedIn, Indeed and company career pages. The free tier is about 200 requests a month, and one run uses one request per search query (5 by default), so daily runs fit.
-- **[Adzuna](https://developer.adzuna.com/)** Canada API, with free developer keys.
-
-It doesn't scrape LinkedIn or Indeed directly, because their terms don't allow it.
-
-## Evals
-
-[`evals/labeled_jobs.jsonl`](evals/labeled_jobs.jsonl) holds 30 hand-labeled listings, each with the expected salary (annual CAD), work mode, bucket and whether I'd want to see it. They include the tricky cases: USD and hourly pay, "5+ years" that isn't a salary, "not a remote position", predicted salaries, `$150,000+`, a "Quality Control Technician" in a food plant that matches on title alone, and boundary salaries at exactly 130k and 150k.
+You need Python 3.12 or newer. The demo uses made-up jobs and a made-up CV, so it needs no keys.
 
 ```bash
-python evals/run_evals.py            # rule-based analyst, offline, free
-python evals/run_evals.py --claude   # Claude analyst, about 30 requests
-```
-
-| Metric | Rule-based analyst | Claude analyst |
-| --- | --- | --- |
-| Relevance precision | 0.947 | run `--claude` |
-| Relevance recall | 1.000 | run `--claude` |
-| Salary accuracy (within 2%) | 1.000 | run `--claude` |
-| Work mode accuracy | 1.000 | run `--claude` |
-| Bucket accuracy | 0.967 | run `--claude` |
-
-The one rule-based miss is the food-plant quality technician: the title matches and keyword overlap can't tell the professions apart. Telling them apart is what the Claude fit score is for.
-
-Two caveats. I wrote these 30 cases myself, and I fixed real gaps in the rules that they exposed (currency before the number, `$85/hour` with no "salary" keyword), so the rule-based scores flatter it. Listings from real runs that the pipeline got wrong are the best new cases to add. CI fails if the rule-based analyst drops below 0.90 precision, 0.95 recall or 0.95 salary accuracy.
-
-## Setup
-
-Python 3.12.
-
-```bash
+git clone https://github.com/Alona-T/job-hunt-agent.git
+cd job-hunt-agent
 python3 -m venv venv
 source venv/bin/activate
 pip install -e ".[dev]"
+job-hunt demo
 ```
 
-Try it offline, with no keys:
+It shows three matches out of eight jobs. Answer `y` to one, then open the PDF and the spreadsheet it made in `output/demo`.
+
+## Use it for your own search
+
+**1. Say what you want.** Copy the example settings and edit the copy.
 
 ```bash
-job-hunt run --offline
+cp settings.example.toml settings.toml
 ```
 
-For real runs, copy the example settings and fill in what you have. Every key is optional; anything missing falls back to mock data, the rule-based analyst or console output.
+| Filter | Example setting |
+| --- | --- |
+| Titles | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
+| Location | Remote in Canada or the US, or hybrid / onsite in Greater Vancouver |
+| Salary | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
+| Posted | In the last 60 days |
+
+A salary range is compared by its top, so 110-150k passes a 130k minimum. Set `compare = "bottom"` to be stricter. Jobs with no salary are shown as "Not posted"; set `show_if_not_posted = false` to drop them.
+
+**2. Add your CV.** Keep the headings and replace the text. Git ignores this file.
+
+```bash
+cp data/master_cv.example.md data/master_cv.md
+```
+
+**3. Pick a model and add keys.**
 
 ```bash
 cp .env.example .env
 ```
 
-| Variable | For |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | Claude analyst ([console.anthropic.com](https://console.anthropic.com/)) |
-| `RAPIDAPI_KEY` | JSearch |
-| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram digest. Create a bot with [@BotFather](https://t.me/BotFather), send it a message, then read your chat id from `https://api.telegram.org/bot<token>/getUpdates` |
-| `SMTP_*`, `DIGEST_TO` | Optional email digest |
+| `MODEL` in `.env` | Key | Extra install |
+| --- | --- | --- |
+| `anthropic:claude-opus-5-5` | `ANTHROPIC_API_KEY` | none |
+| `openai:<model>` | `OPENAI_API_KEY` | `pip install -e ".[openai]"` |
+| `google_genai:<model>` | `GOOGLE_API_KEY` | `pip install -e ".[google]"` |
+| `ollama:<model>` | none, runs on your computer | `pip install -e ".[ollama]"` |
 
-Put your resume in `data/resume.md` (git ignores it). Without it, the analyst scores against [`data/resume.example.md`](data/resume.example.md).
+These are API keys, billed separately from a ChatGPT or Claude subscription. With `MODEL` empty, simple rules read the posts, and tailoring only reorders your CV without rewording it.
 
-## Commands
+**4. Set up Telegram.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token in `.env`. Then get your chat id:
 
 ```bash
-job-hunt run              # collect, analyze, send to Telegram
-job-hunt run --dry-run    # print the digest, send nothing, mark nothing as seen
-job-hunt run --rules      # use the rule-based analyst even with a Claude key
-job-hunt run --email      # also send the email digest
-job-hunt bot              # record Save / Not interested presses
-job-hunt saved            # list saved jobs
+job-hunt setup-telegram
 ```
 
-To get a digest every morning, schedule `job-hunt run` with cron or launchd, and keep `job-hunt bot` running so button presses are recorded.
+**5. Start it.**
+
+```bash
+job-hunt check    # shows what is set up and tests the model
+job-hunt bot      # scans every 12 hours while it runs; send /scan to scan now
+```
+
+No Telegram? `job-hunt scan` does the same in the terminal.
+
+## Where the jobs come from
+
+| Source | Setup |
+| --- | --- |
+| Greenhouse, Lever, Ashby | None. Edit the list of companies in `settings.toml` |
+| Himalayas, We Work Remotely | None |
+| LinkedIn job alert emails | A Gmail address and [app password](https://support.google.com/accounts/answer/185833) in `.env` |
+| JSearch (Google for Jobs), Adzuna | Optional API keys |
+
+It does not scrape LinkedIn, Indeed or Glassdoor, because their terms forbid it. It reads the alert emails LinkedIn sends you instead. An app password opens the whole mailbox, so a separate Gmail account that only receives alerts is safer. The agent opens it read-only and looks only at mail from LinkedIn's alert address.
+
+An alert has no job text and often no work mode, so many LinkedIn jobs land in "check yourself". If you say yes to one, the bot asks you to paste the post. The email's date counts as the posting date.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Scan
+        A[collect] --> B[screen<br/>title and date] --> C[read<br/>one per job, in parallel] --> D[select]
+    end
+    subgraph One per job
+        E{ask you} -- no --> F[Rejected tab]
+        E -- yes --> G[tailor CV] --> H[check]
+        H -- problem, once --> G
+        H --> I[PDF] --> J[Applied tab]
+    end
+    D --> E
+```
+
+- **The model reads, code decides.** The model reports facts such as salary and work mode. [`filters.py`](job_hunt_agent/filters.py) compares them with your settings, so a prompt or a job post cannot bend your rules.
+- **Three outcomes, not two.** If a fact is missing, or the board says "remote" and the text mentions office days, the job is *unverified*. You see it in a separate list with the reason.
+- **It waits for you.** Each job is its own LangGraph run, paused with `interrupt()` and saved in SQLite. You can answer a week later, or after a restart.
+- **The CV stays true.** The model may only pick, order and reword your bullets and write the summary. Code copies employers, dates, education and every skill. A reworded line with a new number, name or tool is sent back once, and then replaced by your own wording. The PDF is at most two pages. Edit [`cv.typ`](job_hunt_agent/cv.typ) to change its look.
+- **The spreadsheet is yours.** `output/job_tracker.xlsx` has an Applied tab (date, position, company, salary, feedback on CV, interviews, offer) and a Rejected tab (date, position, company, salary). The agent only adds rows and never edits one.
+
+## Evals
+
+```bash
+pytest evals                 # exact checks, free, also run on every push
+pytest evals --with-model    # adds the checks that call your model
+```
+
+**Zero tolerance.** One leak fails the run. A job must never be selected when it is:
+
+1. below the minimum salary
+2. outside your locations, such as onsite in Toronto
+3. older than your limit
+
+| Checked with | What it covers |
+| --- | --- |
+| 47 labeled jobs | Traps such as a bonus that lifts the total over the minimum, "remote-friendly" jobs in a Toronto office, Vancouver in Washington State, a repost of an old job, and good jobs that must get through |
+| A fooled model | The same jobs with a model that calls everything a perfect match. The rules must still hold |
+| Salary sweep | 57 amounts from 60k to 200k in 9 ways of writing them, by hour, month and year, in CAD and USD |
+| Other cities | 14 cities in 7 ways of describing office work |
+| CV claims | Added tools, employers, results and inflated numbers must be removed |
+| Your model, with `--with-model` | The same zero-tolerance checks on its reading, tailoring quality scored by a judge model, and job posts that try to give the model orders |
+
+The exact checks pass. **I have not run the `--with-model` checks yet**, so there are no scores for any model here.
+
+I wrote the labeled jobs myself and fixed the rules where they failed, so a pass shows these mistakes are covered, not that every post on the internet is read correctly. When a wrong job reaches you, add it to [`filter_cases.jsonl`](evals/filter_cases.jsonl).
+
+## Limits
+
+- The bot runs only while your computer is on and `job-hunt bot` is open.
+- Company boards have no shared search, so it checks only the companies on your list.
+- The invented-claims check catches numbers, names and tools. It cannot catch every overstatement, so read the CV before you send it.
 
 ## Tests
 
 ```bash
-pytest -q
+pytest
 ruff check .
 ```
 
-The tests cover salary parsing and conversion, work mode, the bucket edges, the location rule, source parsing, de-duplication, the whole graph on mock data (including the second run skipping seen jobs), notifier failure, and the Telegram button handler. Claude is replaced by a fake extractor, so the tests need no API key. CI runs lint, tests, the offline evals and an offline pipeline run on every push.
-
-## Layout
-
-```
-job_hunt_agent/
-  graph.py        LangGraph pipeline
-  collector.py    collector agent + de-duplication
-  analyst.py      analyst agent: Claude or rules
-  rules.py        rule-based salary / work mode / fit
-  policy.py       what is kept, hidden and how it is bucketed
-  sources/        JSearch, Adzuna, mock
-  notifiers/      Telegram, email, console
-  bot.py          Telegram button listener
-  store.py        SQLite: seen jobs and feedback
-evals/            labeled listings + eval runner
-tests/            unit tests
-data/             mock listings, sample resume
-```
+Models, Telegram and Gmail are replaced with fakes, so the tests need no keys.

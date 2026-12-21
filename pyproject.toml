@@ -4,26 +4,38 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-hunt-agent"
-version = "0.1.0"
-description = "A multi-agent job search pipeline: collect listings, filter by salary and work mode, score fit against a resume, and send a Telegram digest."
+version = "0.2.0"
+description = "A LangGraph job search agent: finds jobs that pass your filters, asks you on Telegram, tailors your CV and tracks it, tested with DeepEval."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=2.14",
+    "feedparser>=6.0",
+    "langchain>=1.0",
+    "langchain-anthropic>=1.0",
     "langgraph>=1.2",
+    "langgraph-checkpoint-sqlite>=3.0",
+    "openpyxl>=3.1",
     "pydantic>=2.10",
-    "requests>=2.32",
+    "pypdf>=6.0",
     "python-dotenv>=1.0",
+    "requests>=2.32",
+    "typst>=0.13",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+openai = ["langchain-openai>=1.0"]
+google = ["langchain-google-genai>=3.0"]
+ollama = ["langchain-ollama>=1.0"]
+dev = ["deepeval>=4.3", "pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 job-hunt = "job_hunt_agent.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["job_hunt_agent*"]
+
+[tool.setuptools.package-data]
+job_hunt_agent = ["cv.typ"]
 
 [tool.ruff]
 line-length = 100
@@ -34,3 +46,4 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

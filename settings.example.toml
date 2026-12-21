@@ -1,0 +1,67 @@
+# What you are looking for. Copy this file and edit the copy:
+#
+#     cp settings.example.toml settings.toml
+#
+# The values below are an example: a senior QA engineer in Vancouver, Canada.
+
+[titles]
+# A job matches when its title contains every word of one of these, in any order.
+# "QA Lead" matches "Lead QA Engineer". "Sr." counts as "Senior", "Quality
+# Assurance" as "QA", and "Software Engineer in Test" as "SDET".
+include = [
+    "Senior SDET",
+    "QA Lead",
+    "QA Manager",
+    "Senior Software QA Engineer",
+    "Senior AI QA Engineer",
+]
+# Skip titles with these words. "QA/QC" is usually a construction job.
+exclude = ["QC", "Junior", "Construction"]
+
+[location]
+# Remote jobs open to people in any of these countries (two-letter codes).
+# Use an empty list to skip remote jobs.
+remote_countries = ["CA", "US"]
+# Hybrid and onsite jobs only in these cities.
+cities = [
+    "Vancouver", "Burnaby", "Richmond", "North Vancouver", "West Vancouver",
+    "New Westminster", "Coquitlam", "Port Moody", "Surrey", "Delta", "Langley",
+]
+# The province or state of those cities, so Vancouver, WA does not match.
+region = ["BC", "British Columbia"]
+
+[salary]
+minimum = 130000           # per year
+currency = "CAD"
+# A posted range is compared by its "top" or its "bottom".
+compare = "top"
+# Many posts have no salary. true shows them marked "not posted"; false drops them.
+show_if_not_posted = true
+
+[salary.exchange_rates]
+# What one unit is worth in your currency.
+USD = 1.37
+
+[posted]
+max_age_days = 60
+
+[bot]
+scan_every_hours = 12
+
+[sources]
+# Company job boards. The name is the last part of the board's web address:
+# boards.greenhouse.io/NAME, jobs.lever.co/NAME, jobs.ashbyhq.com/NAME.
+greenhouse = [
+    "affirm", "airtable", "asana", "brex", "cloudflare", "coinbase", "databricks",
+    "datadog", "discord", "dropbox", "elastic", "faire", "figma", "gitlab", "gusto",
+    "hootsuite", "instacart", "later", "lattice", "lyft", "mongodb", "okta",
+    "pinterest", "reddit", "robinhood", "samsara", "stripe", "twilio", "vercel",
+]
+lever = []
+ashby = [
+    "1password", "benevity", "cohere", "hopper", "klue", "thinkific", "trulioo",
+    "wealthsimple", "webflow",
+]
+himalayas = true           # remote jobs, searched by your titles
+weworkremotely = true      # remote jobs
+# These turn on when their keys are in .env: LinkedIn alert emails, JSearch, Adzuna.
