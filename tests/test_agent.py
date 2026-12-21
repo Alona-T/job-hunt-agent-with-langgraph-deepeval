@@ -190,6 +190,17 @@ def test_bot_yes_no_and_double_press(agent, paths):
     assert any("Already answered" in t for t in telegram.texts)
 
 
+def test_bot_sends_a_long_list_in_parts(agent, monkeypatch):
+    monkeypatch.setattr("job_hunt_agent.bot.MAX_CARDS", 2)
+    telegram = FakeTelegram()
+    bot = Bot(agent, telegram)
+    bot.scan()
+    assert "Send /scan for the next ones" in " ".join(telegram.texts)
+    telegram.calls.clear()
+    bot.scan()
+    assert len([t for t in telegram.texts if "Salary:" in t]) == 1
+
+
 def test_bot_waits_when_excel_has_the_file_open(agent, paths):
     telegram = FakeTelegram()
     bot = Bot(agent, telegram)

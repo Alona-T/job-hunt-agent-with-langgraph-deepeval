@@ -24,6 +24,8 @@ HELP = (
     "No: the job goes to the Rejected tab.\n"
     "You send the application yourself.\n\n/scan looks for new jobs now."
 )
+# The first scan can find dozens. The rest stay unseen and come with the next scans.
+MAX_CARDS = 10
 MAX_UNVERIFIED = 10
 
 
@@ -91,9 +93,11 @@ class Bot:
         found = state["selected"] or state["unverified"] or state.get("errors")
         if found or not quiet:
             self.telegram.send(summary(state))
-        for decision in state["selected"]:
+        for decision in state["selected"][:MAX_CARDS]:
             self.send_card(decision)
             self.store.mark_shown(decision)
+        if len(state["selected"]) > MAX_CARDS:
+            self.telegram.send(f"These are the {MAX_CARDS} newest. Send /scan for the next ones.")
         self.send_unverified(state["unverified"][:MAX_UNVERIFIED])
 
     def send_card(self, decision: Decision) -> None:

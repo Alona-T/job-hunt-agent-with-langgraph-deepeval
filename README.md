@@ -72,6 +72,8 @@ job-hunt check    # shows what is set up and tests the model
 job-hunt bot      # scans every 12 hours while it runs; send /scan to scan now
 ```
 
+The bot sends up to 10 matches at a time, newest first.
+
 No Telegram? `job-hunt scan` does the same in the terminal.
 
 ## Where the jobs come from
