@@ -24,7 +24,8 @@ class Job(BaseModel):
     location: str = ""
     description: str = ""
     url: str = ""
-    posted_at: datetime | None = None
+    posted_at: datetime | None = None  # the first time it was listed
+    reposted_at: datetime | None = None  # the latest, when it was listed again
     work_mode: WorkMode | None = None
     remote_countries: list[str] | None = None  # two-letter codes, or "*" for anywhere
     salary_min: float | None = None

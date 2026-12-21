@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
-from .config import Location, Preferences, SalaryRule, Titles
+from .config import Location, Posted, Preferences, SalaryRule, Titles
 from .models import Decision, Facts, Job, Verdict, WorkMode
 from .places import CA_PROVINCES, US_STATES, countries_in, has_word, is_country_only, split_places
 from .reading import guess_period, only_total_pay, plausible_pay, read_with_rules
@@ -56,12 +56,22 @@ def title_matches(title: str, rule: Titles) -> bool:
 # --- Date ----------------------------------------------------------------------------
 
 
-def check_date(job: Job, max_age_days: int, now: datetime) -> None:
+def check_date(job: Job, rule: Posted, now: datetime) -> None:
     if job.posted_at is None:
         raise Unverified("no posting date")
-    posted = job.posted_at if job.posted_at.tzinfo else job.posted_at.replace(tzinfo=UTC)
-    if now - posted > timedelta(days=max_age_days):
-        raise Reject(f"posted {(now - posted).days} days ago")
+    age = _days_since(job.posted_at, now)
+    if age <= rule.max_age_days:
+        return
+    if job.reposted_at is None:
+        raise Reject(f"posted {age:.0f} days ago")
+    repost_age = _days_since(job.reposted_at, now)
+    if rule.reposted_max_age_days == 0 or repost_age > rule.reposted_max_age_days:
+        raise Reject(f"posted {age:.0f} days ago, reposted {repost_age:.0f} days ago")
+
+
+def _days_since(date: datetime, now: datetime) -> float:
+    date = date if date.tzinfo else date.replace(tzinfo=UTC)
+    return (now - date) / timedelta(days=1)
 
 
 # --- Location ------------------------------------------------------------------------
@@ -221,7 +231,7 @@ def screen(job: Job, prefs: Preferences, now: datetime | None = None) -> Decisio
     if not title_matches(job.title, prefs.titles):
         return Decision(job=job, verdict=Verdict.REJECTED, reason="title is not on your list")
     try:
-        check_date(job, prefs.posted.max_age_days, now or datetime.now(UTC))
+        check_date(job, prefs.posted, now or datetime.now(UTC))
     except Reject as err:
         return Decision(job=job, verdict=Verdict.REJECTED, reason=str(err))
     except Unverified:
@@ -242,7 +252,7 @@ def decide(job: Job, facts: Facts, prefs: Preferences, now: datetime | None = No
         result.salary = check_salary(job, facts, prefs.salary)
 
     def date() -> None:
-        check_date(job, prefs.posted.max_age_days, now or datetime.now(UTC))
+        check_date(job, prefs.posted, now or datetime.now(UTC))
 
     for check in (location, salary, date):
         try:

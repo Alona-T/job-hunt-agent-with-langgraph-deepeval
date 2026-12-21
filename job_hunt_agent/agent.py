@@ -52,7 +52,8 @@ def describe(decision: Decision) -> str:
     if decision.work_mode is not WorkMode.UNKNOWN and decision.work_mode not in place.lower():
         place += f" ({decision.work_mode})"
     lines = [job.title, job.company, place, f"Salary: {decision.salary}"]
-    lines.append(f"Posted: {_age(job.posted_at)}, {job.source}")
+    again = f", reposted {_age(job.reposted_at)}" if job.reposted_at else ""
+    lines.append(f"Posted: {_age(job.posted_at)}{again}, {job.source}")
     if decision.reason:
         lines.append(f"Check: {decision.reason}")
     return "\n".join([*lines, job.url]).strip()

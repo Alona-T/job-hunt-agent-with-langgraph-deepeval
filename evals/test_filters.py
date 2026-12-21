@@ -1,7 +1,7 @@
 """Do the right jobs reach you? The three zero-tolerance evals are here.
 
 A selected job must never be under the minimum salary, outside the locations, or
-older than the limit. One leak fails the run.
+older than the limit, unless reposted recently. One leak fails the run.
 """
 
 import json

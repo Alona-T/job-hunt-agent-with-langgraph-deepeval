@@ -34,7 +34,7 @@ cp settings.example.toml settings.toml
 | Titles | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
 | Location | Remote in Canada or the US, or hybrid / onsite in Greater Vancouver |
 | Salary | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
-| Posted | In the last 60 days |
+| Posted | In the last 60 days, or reposted in the last 30 |
 
 A salary range is compared by its top, so 110-150k passes a 130k minimum. Set `compare = "bottom"` to be stricter. Jobs with no salary are shown as "Not posted"; set `show_if_not_posted = false` to drop them.
 
@@ -89,6 +89,8 @@ It does not scrape LinkedIn, Indeed or Glassdoor, because their terms forbid it.
 
 An alert has no job text and often no work mode, so many LinkedIn jobs land in "check yourself". If you say yes to one, the bot asks you to paste the post. The email's date counts as the posting date.
 
+A repost is the same job (company, title and city) listed again with a newer date, on the same board or another one. An edit to an old post does not count, because boards change that date for any small fix.
+
 ## How it works
 
 ```mermaid
@@ -122,11 +124,11 @@ pytest evals --with-model    # adds the checks that call your model
 
 1. below the minimum salary
 2. outside your locations, such as onsite in Toronto
-3. older than your limit
+3. older than your limit, and not reposted recently
 
 | Checked with | What it covers |
 | --- | --- |
-| 47 labeled jobs | Traps such as a bonus that lifts the total over the minimum, "remote-friendly" jobs in a Toronto office, Vancouver in Washington State, a repost of an old job, and good jobs that must get through |
+| 50 labeled jobs | Traps such as a bonus that lifts the total over the minimum, "remote-friendly" jobs in a Toronto office, Vancouver in Washington State, an old post that says it was updated today, and good jobs that must get through |
 | A fooled model | The same jobs with a model that calls everything a perfect match. The rules must still hold |
 | Salary sweep | 57 amounts from 60k to 200k in 9 ways of writing them, by hour, month and year, in CAD and USD |
 | Other cities | 14 cities in 7 ways of describing office work |

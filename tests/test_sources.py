@@ -141,7 +141,7 @@ def job(id_, location="Remote", description="x" * 300, days=1, company="Example 
     )  # fmt: skip
 
 
-def test_merging_keeps_the_text_and_the_oldest_date():
+def test_merging_keeps_the_text_and_both_dates():
     merged = merge_duplicates(
         [
             job("alert", "Canada", "", days=1),
@@ -150,6 +150,7 @@ def test_merging_keeps_the_text_and_the_oldest_date():
     )
     assert [m.id for m in merged] == ["board"]
     assert (datetime.now(UTC) - merged[0].posted_at).days == 90
+    assert (datetime.now(UTC) - merged[0].reposted_at).days == 1
 
 
 def test_different_cities_stay_separate():

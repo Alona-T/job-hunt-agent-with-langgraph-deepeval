@@ -44,6 +44,8 @@ USD = 1.37
 
 [posted]
 max_age_days = 60
+# An older job still counts if it was listed again this recently. 0 turns this off.
+reposted_max_age_days = 30
 
 [bot]
 scan_every_hours = 12

@@ -52,6 +52,7 @@ class SalaryRule(_Section):
 
 class Posted(_Section):
     max_age_days: int = Field(ge=1)
+    reposted_max_age_days: int = Field(default=30, ge=0)
 
 
 class Bot(_Section):

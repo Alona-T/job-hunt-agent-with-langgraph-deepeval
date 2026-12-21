@@ -66,7 +66,7 @@ def _plain(text: str) -> str:
 def merge_duplicates(jobs: list[Job]) -> list[Job]:
     """The same job on two boards becomes one: the version with the most text.
 
-    The oldest date wins, so a repost cannot make an old job look new. Jobs in
+    Keeps the oldest date as posted and the newest as reposted. Jobs in
     different cities stay separate, except LinkedIn alerts, which carry no text.
     """
     kept: dict[tuple, Job] = {}
@@ -80,6 +80,10 @@ def merge_duplicates(jobs: list[Job]) -> list[Job]:
         if twin is None:
             kept[(*key, place)] = kept.get((*key, place), job)
             twin = (*key, place)
-        dates = [d for d in (kept[twin].posted_at, job.posted_at) if d]
-        kept[twin] = kept[twin].model_copy(update={"posted_at": min(dates) if dates else None})
+        old = kept[twin]
+        dates = [d for d in (old.posted_at, old.reposted_at, job.posted_at, job.reposted_at) if d]
+        if dates:
+            first, last = min(dates), max(dates)
+            update = {"posted_at": first, "reposted_at": last if last > first else None}
+            kept[twin] = old.model_copy(update=update)
     return list(kept.values())

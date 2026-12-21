@@ -17,8 +17,10 @@ def load_jobs(path: Path, now: datetime | None = None) -> list[Job]:
         if line.strip():
             row = json.loads(line)
             row = row.get("job", row)
-            days = row.pop("days_ago", None)
-            jobs.append(Job(**row, posted_at=None if days is None else now - timedelta(days=days)))
+            for name, key in (("posted_at", "days_ago"), ("reposted_at", "reposted_days_ago")):
+                days = row.pop(key, None)
+                row[name] = None if days is None else now - timedelta(days=days)
+            jobs.append(Job(**row))
     return jobs
 
 
