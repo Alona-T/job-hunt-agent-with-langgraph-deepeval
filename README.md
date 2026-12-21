@@ -11,8 +11,8 @@ Built with [LangGraph](https://langchain-ai.github.io/langgraph/) and tested wit
 You need Python 3.12 or newer. The demo uses made-up jobs and a made-up CV, so it needs no keys.
 
 ```bash
-git clone https://github.com/Alona-T/job-hunt-agent.git
-cd job-hunt-agent
+git clone https://github.com/Alona-T/job-hunt-agent-with-langgraph-deepeval.git
+cd job-hunt-agent-with-langgraph-deepeval
 python3 -m venv venv
 source venv/bin/activate
 pip install -e ".[dev]"
