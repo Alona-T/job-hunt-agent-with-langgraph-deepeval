@@ -18,16 +18,8 @@ jobs:
       - name: Lint
         run: ruff check . && ruff format --check .
       - name: Unit tests
-        run: pytest -q
-      - name: Evals (rule-based analyst, offline)
-        run: >
-          python evals/run_evals.py
-          --min-precision 0.9 --min-recall 0.95 --min-salary 0.95
-          --out evals/results/rules.json
-      - name: Offline pipeline smoke run
-        run: job-hunt run --offline
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: eval-report
-          path: evals/results/
+        run: pytest
+      - name: DeepEval checks (exact, no model needed)
+        run: pytest evals
+      - name: Demo
+        run: job-hunt demo --yes

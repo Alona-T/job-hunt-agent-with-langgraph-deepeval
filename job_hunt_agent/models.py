@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -12,15 +14,8 @@ class WorkMode(StrEnum):
     UNKNOWN = "unknown"
 
 
-class Bucket(StrEnum):
-    TOP = "top"  # CAD 150k+
-    MAYBE = "maybe"  # CAD 130k-150k
-    UNKNOWN = "unknown"  # no salary posted
-    HIDDEN = "hidden"  # under CAD 130k, or fails location / role / fit
-
-
 class Job(BaseModel):
-    """A listing as the collector found it, normalized across sources."""
+    """A posting as a source gave it. Structured fields are None when it did not say."""
 
     id: str
     source: str
@@ -29,60 +24,71 @@ class Job(BaseModel):
     location: str = ""
     description: str = ""
     url: str = ""
-    posted_at: str | None = None
-    # Structured salary fields from the API, when it has them.
+    posted_at: datetime | None = None  # the first time it was listed
+    reposted_at: datetime | None = None  # the latest, when it was listed again
+    work_mode: WorkMode | None = None
+    remote_countries: list[str] | None = None  # two-letter codes, or "*" for anywhere
     salary_min: float | None = None
     salary_max: float | None = None
     salary_currency: str | None = None
     salary_period: str | None = None
-    salary_is_estimate: bool = False
-    remote_flag: bool | None = None
-
-
-class Salary(BaseModel):
-    """Annual salary in CAD. Both ends are None when the listing has none."""
-
-    min_cad: float | None = None
-    max_cad: float | None = None
-    source: str = "none"  # "api", "text", "llm" or "none"
 
     @property
-    def top(self) -> float | None:
-        return self.max_cad if self.max_cad is not None else self.min_cad
+    def short_id(self) -> str:
+        """Telegram button data is limited to 64 bytes, so buttons carry a short hash."""
+        return hashlib.sha256(self.id.encode()).hexdigest()[:12]
+
+    @property
+    def has_details(self) -> bool:
+        return len(self.description) >= 200
 
 
-class Extraction(BaseModel):
-    """What Claude is asked to return for one listing (structured output)."""
+class Facts(BaseModel):
+    """What the model reports about one posting (structured output)."""
 
     salary_min: float | None = Field(
-        description="Lowest salary stated in the posting, as written. null if none is stated."
+        description="Lowest base salary stated, as written. null if none is stated."
     )
     salary_max: float | None = Field(
-        description="Highest salary stated. Same as salary_min for a single figure. null if none."
+        description="Highest base salary stated. Same as salary_min for a single figure."
     )
-    salary_currency: str | None = Field(description="ISO code such as CAD or USD, or null.")
-    salary_period: str | None = Field(description="One of year, month, week, day, hour, or null.")
-    work_mode: WorkMode = Field(
-        description="remote, hybrid or onsite as the posting describes it; unknown if unclear."
+    salary_currency: str | None = Field(
+        description="ISO code if the post makes the currency clear, otherwise null."
     )
-    city: str | None = Field(description="City of the office, or null for fully remote.")
-    fit_score: int = Field(
-        ge=0, le=100, description="How well the candidate's resume fits this role, 0-100."
-    )
-    fit_reasons: list[str] = Field(
-        description="Two or three short reasons for the score, strongest first."
+    salary_period: str | None = Field(description="year, month, week, day, hour, or null.")
+    work_mode: WorkMode = Field(description="Where the work really happens.")
+    remote_countries: list[str] = Field(
+        description="For remote jobs, two-letter codes of the countries a person may work from. "
+        '["*"] if anywhere. Empty if the post does not say or the job is not remote.'
     )
 
 
-class Analysis(BaseModel):
+class Verdict(StrEnum):
+    SELECTED = "selected"
+    REJECTED = "rejected"
+    # Might fit, but a fact we need is missing. Listed separately, never as a match.
+    UNVERIFIED = "unverified"
+
+
+class Decision(BaseModel):
     job: Job
-    salary: Salary
-    work_mode: WorkMode
-    fit_score: int
-    fit_reasons: list[str] = []
-    bucket: Bucket
-    hidden_reason: str | None = None
+    verdict: Verdict
+    reason: str = ""
+    work_mode: WorkMode = WorkMode.UNKNOWN
+    salary: str = "Not posted"
 
-    @property
-    def shown(self) -> bool:
-        return self.bucket != Bucket.HIDDEN
+
+class TailoredBullet(BaseModel):
+    id: str = Field(description="The id of the master CV bullet this rewords, such as r1b2.")
+    text: str = Field(description="The reworded bullet, one line where possible.")
+
+
+class TailoredCV(BaseModel):
+    """What the model returns when it tailors the CV (structured output)."""
+
+    summary: str = Field(description="3 to 4 lines, no pronouns.")
+    skill_order: list[str] = Field(description="All skill group ids, most relevant first.")
+    bullets: list[TailoredBullet] = Field(description="Chosen bullets, best first in each role.")
+    feedback: str = Field(
+        description="One or two short sentences: what matches best, and must-haves the CV lacks."
+    )

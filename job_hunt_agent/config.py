@@ -1,112 +1,139 @@
-"""Search preferences and thresholds in one place.
+"""Settings, from two files you own.
 
-The filtering rules live here and in code, not in a prompt, so the evals can
-check them and a model can never quietly relax them.
+- settings.toml: what you are looking for (class Preferences).
+- .env: the model choice and secrets (class Secrets).
 """
 
 from __future__ import annotations
 
 import os
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
-
-load_dotenv()
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
+EXAMPLE_SETTINGS = ROOT / "settings.example.toml"
 
-MODEL = "claude-opus-5-5"
+load_dotenv(ROOT / ".env")
 
-# Salary buckets, in CAD per year. A listing is judged by the top of its range,
-# because that is what a strong candidate can negotiate toward.
-HIDE_BELOW = 130_000
-TOP_FROM = 150_000
 
-# Rough conversions to an annual CAD figure. Good enough for bucketing, not payroll.
-HOURS_PER_YEAR = 2080
-USD_TO_CAD = 1.37
-PERIOD_MULTIPLIER = {
-    "year": 1,
-    "month": 12,
-    "week": 52,
-    "day": 260,
-    "hour": HOURS_PER_YEAR,
-}
+class ConfigError(Exception):
+    """A setup problem the user can fix. The message says how."""
 
-# Hybrid and onsite roles are only kept in Greater Vancouver.
-VANCOUVER_AREA = (
-    "vancouver",
-    "burnaby",
-    "richmond",
-    "north vancouver",
-    "west vancouver",
-    "new westminster",
-    "coquitlam",
-    "surrey",
-)
 
-# Job titles worth looking at. Matching is case-insensitive substring.
-TARGET_TITLES = (
-    "qa",
-    "quality",
-    "test",
-    "sdet",
-    "automation",
-    "ai engineer",
-    "applied ai",
-    "llm",
-    "machine learning",
-    "ml engineer",
-    "genai",
-    "generative ai",
-)
+class _Section(BaseModel):
+    # A misspelled setting should be an error, not silently ignored.
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
-# A listing must score at least this (0-100) against the resume to be sent.
-MIN_FIT = 50
+
+class Titles(_Section):
+    include: tuple[str, ...] = Field(min_length=1)
+    exclude: tuple[str, ...] = ()
+
+
+class Location(_Section):
+    remote_countries: tuple[str, ...] = ()
+    cities: tuple[str, ...] = ()
+    region: tuple[str, ...] = ()
+
+
+class SalaryRule(_Section):
+    minimum: float = Field(ge=0)
+    currency: str = Field(pattern="^[A-Z]{3}$")
+    compare: Literal["top", "bottom"] = "top"
+    show_if_not_posted: bool = True
+    exchange_rates: dict[str, float] = {}
+
+
+class Posted(_Section):
+    max_age_days: int = Field(ge=1)
+    reposted_max_age_days: int = Field(default=30, ge=0)
+
+
+class Bot(_Section):
+    scan_every_hours: float = Field(default=12, gt=0)
+
+
+class Sources(_Section):
+    greenhouse: tuple[str, ...] = ()
+    lever: tuple[str, ...] = ()
+    ashby: tuple[str, ...] = ()
+    himalayas: bool = True
+    weworkremotely: bool = True
+
+
+class Preferences(_Section):
+    titles: Titles
+    location: Location
+    salary: SalaryRule
+    posted: Posted
+    bot: Bot = Bot()
+    sources: Sources = Sources()
+
+
+def settings_path() -> Path:
+    mine = ROOT / "settings.toml"
+    return mine if mine.exists() else EXAMPLE_SETTINGS
+
+
+def load_preferences(path: Path | None = None) -> Preferences:
+    path = path or settings_path()
+    try:
+        return Preferences(**tomllib.loads(path.read_text(encoding="utf-8")))
+    except tomllib.TOMLDecodeError as err:
+        raise ConfigError(f"{path.name} is not valid TOML: {err}") from err
+    except ValidationError as err:
+        problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors())
+        raise ConfigError(f"Problem in {path.name}: {problems}") from err
+
+
+def _env(name: str):
+    return field(default_factory=lambda: os.getenv(name, "").strip(), repr=False)
 
 
 @dataclass(frozen=True)
-class SearchQuery:
-    """What the collector asks the job APIs for."""
-
-    queries: tuple[str, ...] = (
-        "Senior QA Engineer",
-        "SDET",
-        "QA Automation Lead",
-        "Applied AI Engineer",
-        "AI Engineer LLM",
-    )
-    country: str = "ca"
-    location: str = "Vancouver, BC"
-    max_days_old: int = 7
-    results_per_query: int = 20
+class Secrets:
+    model: str = _env("MODEL")
+    judge_model: str = _env("JUDGE_MODEL")
+    telegram_bot_token: str = _env("TELEGRAM_BOT_TOKEN")
+    telegram_chat_id: str = _env("TELEGRAM_CHAT_ID")
+    gmail_address: str = _env("GMAIL_ADDRESS")
+    gmail_app_password: str = _env("GMAIL_APP_PASSWORD")
+    rapidapi_key: str = _env("RAPIDAPI_KEY")
+    adzuna_app_id: str = _env("ADZUNA_APP_ID")
+    adzuna_app_key: str = _env("ADZUNA_APP_KEY")
 
 
 @dataclass(frozen=True)
-class Settings:
-    anthropic_api_key: str = field(default_factory=lambda: os.getenv("ANTHROPIC_API_KEY", ""))
-    rapidapi_key: str = field(default_factory=lambda: os.getenv("RAPIDAPI_KEY", ""))
-    adzuna_app_id: str = field(default_factory=lambda: os.getenv("ADZUNA_APP_ID", ""))
-    adzuna_app_key: str = field(default_factory=lambda: os.getenv("ADZUNA_APP_KEY", ""))
-    telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", ""))
-    telegram_chat_id: str = field(default_factory=lambda: os.getenv("TELEGRAM_CHAT_ID", ""))
-    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST", ""))
-    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT", "587") or 587))
-    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER", ""))
-    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD", ""))
-    digest_to: str = field(default_factory=lambda: os.getenv("DIGEST_TO", ""))
-    db_path: Path = field(
-        default_factory=lambda: Path(os.getenv("JOB_HUNT_DB", str(ROOT / "job_hunt.sqlite3")))
-    )
+class Paths:
+    """Where one run reads the CV and keeps its files. The demo has its own folder."""
+
+    cv: Path
+    output: Path
 
     @property
-    def has_llm(self) -> bool:
-        return bool(self.anthropic_api_key)
+    def tracker(self) -> Path:
+        return self.output / "job_tracker.xlsx"
 
+    @property
+    def database(self) -> Path:
+        return self.output / "jobs.sqlite3"
 
-def resume_path() -> Path:
-    """Your real resume if it exists, otherwise the committed sample."""
-    real = DATA_DIR / "resume.md"
-    return real if real.exists() else DATA_DIR / "resume.example.md"
+    @classmethod
+    def demo(cls) -> Paths:
+        return cls(DATA_DIR / "master_cv.example.md", ROOT / "output" / "demo")
+
+    @classmethod
+    def real(cls) -> Paths:
+        cv = DATA_DIR / "master_cv.md"
+        if not cv.exists():
+            raise ConfigError(
+                "Add your CV first: cp data/master_cv.example.md data/master_cv.md, "
+                "then replace the sample text with your own."
+            )
+        return cls(cv, ROOT / "output")

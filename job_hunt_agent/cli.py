@@ -1,4 +1,4 @@
-"""Command line entry point: `job-hunt run`, `job-hunt bot`, `job-hunt saved`."""
+"""Command line: job-hunt demo | check | scan | bot | setup-telegram"""
 
 from __future__ import annotations
 
@@ -6,98 +6,129 @@ import argparse
 import logging
 import sys
 
-from . import config
-from .analyst import ClaudeExtractor, RuleExtractor
-from .collector import configured_sources
-from .graph import Deps, run
-from .notifiers import ConsoleNotifier, EmailNotifier, TelegramNotifier
-from .store import Store
+from .agent import Agent, describe, summary
+from .bot import Bot, Telegram, TelegramError, cv_note
+from .config import EXAMPLE_SETTINGS, ConfigError, Paths, Secrets, load_preferences, settings_path
+from .llm import load_model
+from .sources.sample import SampleJobs
+from .tracker import TrackerBusy
 
 
-def build_deps(args: argparse.Namespace, settings: config.Settings) -> Deps:
-    offline = args.offline
-    use_llm = settings.has_llm and not offline and not args.rules
-    notifiers = [ConsoleNotifier()]
-    if not offline and not args.dry_run:
-        if settings.telegram_bot_token and settings.telegram_chat_id:
-            notifiers.append(
-                TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
-            )
-        if args.email and settings.smtp_host and settings.digest_to:
-            notifiers.append(EmailNotifier(settings))
-    return Deps(
-        sources=configured_sources(settings, offline=offline),
-        extractor=ClaudeExtractor() if use_llm else RuleExtractor(),
-        notifiers=notifiers,
-        resume=config.resume_path().read_text(),
-        # Offline and dry runs leave the seen-jobs table alone.
-        store=None if offline or args.dry_run else Store(settings.db_path),
-        include_seen=args.include_seen,
-    )
+def demo(args: argparse.Namespace) -> None:
+    """Made-up jobs and a made-up CV. No keys, no network."""
+    paths = Paths.demo()
+    for old in (paths.database, paths.tracker):
+        old.unlink(missing_ok=True)
+    agent = Agent(load_preferences(EXAMPLE_SETTINGS), paths, [SampleJobs()])
+    ask_in_terminal(agent, "yes" if args.yes else None)
 
 
-def cmd_run(args: argparse.Namespace) -> int:
-    settings = config.Settings()
-    deps = build_deps(args, settings)
-    logging.info(
-        "Sources: %s | analyst: %s | notifiers: %s",
-        ", ".join(s.name for s in deps.sources),
-        deps.extractor.name,
-        ", ".join(n.name for n in deps.notifiers),
-    )
-    state = run(deps)
-    analyzed = state.get("analyses", [])
-    print(
-        f"\nCollected {len(state.get('jobs', []))}, new {len(state.get('new_jobs', []))}, "
-        f"analyzed {len(analyzed)}, shown {len(state.get('shown', []))}.",
-        file=sys.stderr,
-    )
-    for err in state.get("errors", []):
-        print(f"warning: {err}", file=sys.stderr)
-    return 0
+def scan(args: argparse.Namespace) -> None:
+    agent = Agent.from_settings(Secrets())
+    if args.dry_run:
+        state = agent.scan()
+        for decision in state["selected"] + state["unverified"]:
+            print(f"[{decision.verdict}] {describe(decision)}\n")
+        print(summary(state))
+    else:
+        ask_in_terminal(agent)
 
 
-def cmd_bot(args: argparse.Namespace) -> int:
-    from .bot import poll
+def ask_in_terminal(agent: Agent, always: str | None = None) -> None:
+    state = agent.scan()
+    print(summary(state), "\n")
+    for decision in state["unverified"]:
+        job = decision.job
+        print(f"Check yourself: {job.title}, {job.company}: {decision.reason}\n  {job.url}")
+        agent.store.mark_shown(decision)
+    for decision in state["selected"]:
+        print(f"\n{describe(decision)}")
+        answer = always or input("Tailor a CV for this job? [y/n, q to quit] ").strip().lower()
+        if answer.startswith("q"):
+            break
+        answer = "yes" if answer.startswith("y") else "no"
+        agent.open(decision)
+        short_id = decision.job.short_id
+        result = agent.applications.answer(short_id, answer)
+        agent.store.mark_shown(decision)
+        if agent.applications.waiting_for(short_id) == "job_text":
+            print("The alert has no job text. Paste the post, then an empty line:")
+            result = agent.applications.answer(short_id, "\n".join(iter(input, "")))
+        if answer == "yes":
+            print(f"CV: {result['pdf_path']}\n{cv_note(result)}")
+    print(f"\nTracker: {agent.paths.tracker}")
 
-    settings = config.Settings()
-    if not (settings.telegram_bot_token and settings.telegram_chat_id):
-        print("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env first.", file=sys.stderr)
-        return 1
-    tg = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
-    print("Listening for button presses. Ctrl+C to stop.", file=sys.stderr)
-    poll(Store(settings.db_path), tg)
-    return 0
+
+def check(args: argparse.Namespace) -> None:
+    """Shows what is set up. Makes no request except one small one to your model."""
+    secrets, prefs = Secrets(), load_preferences()
+    print(f"Settings: {settings_path().name}")
+    print(f"CV:       {Paths.real().cv}")
+    names = [s.name for s in Agent.from_settings(secrets).scan_deps.sources]
+    print(f"Sources:  {len(names)} ({', '.join(n for n in names if '/' not in n)}, company boards)")
+    print(f"Titles:   {', '.join(prefs.titles.include)}")
+    print(f"Telegram: {'ready' if secrets.telegram_chat_id else 'not set up'}")
+    if secrets.model:
+        reply = load_model(secrets.model).invoke("Reply with the word ready.")
+        print(f"Model:    {secrets.model}, replied {reply.text!r}")
+    else:
+        print("Model:    none, using simple rules")
 
 
-def cmd_saved(args: argparse.Namespace) -> int:
-    for title, company, url in Store(config.Settings().db_path).saved():
-        print(f"{title} at {company}\n  {url}")
-    return 0
+def bot(args: argparse.Namespace) -> None:
+    secrets = Secrets()
+    if not (secrets.telegram_bot_token and secrets.telegram_chat_id):
+        raise ConfigError("Telegram is not set up yet. Run: job-hunt setup-telegram")
+    telegram = Telegram(secrets.telegram_bot_token, secrets.telegram_chat_id)
+    print("The bot is running. Keep this window open. Ctrl+C stops it.")
+    Bot(Agent.from_settings(secrets), telegram).run()
+
+
+def setup_telegram(args: argparse.Namespace) -> None:
+    token = Secrets().telegram_bot_token
+    if not token:
+        raise ConfigError(
+            "In Telegram, message @BotFather, send /newbot, and put the token it gives you "
+            "in .env as TELEGRAM_BOT_TOKEN. Then run this again."
+        )
+    telegram = Telegram(token)
+    print(f"Open https://t.me/{telegram.call('getMe')['username']} and send it any message.")
+    updates = telegram.call("getUpdates", timeout=50)
+    chats = {u["message"]["chat"]["id"]: u["message"]["chat"] for u in updates if "message" in u}
+    if not chats:
+        raise ConfigError("No message arrived. Send your bot a message and run this again.")
+    for chat_id, chat in chats.items():
+        print(f"TELEGRAM_CHAT_ID={chat_id}   ({chat.get('first_name') or chat.get('title')})")
+    print("Put your line in .env, without the name. Then run: job-hunt bot")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="job-hunt")
     parser.add_argument("-v", "--verbose", action="store_true")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    p = sub.add_parser("run", help="collect, analyze and send one digest")
-    p.add_argument("--offline", action="store_true", help="mock listings, rules, console only")
-    p.add_argument("--rules", action="store_true", help="use the rule-based analyst, not Claude")
-    p.add_argument("--dry-run", action="store_true", help="print the digest; send nothing")
-    p.add_argument("--email", action="store_true", help="also send the email digest")
-    p.add_argument("--include-seen", action="store_true", help="re-send jobs sent before")
-    p.set_defaults(func=cmd_run)
-
-    sub.add_parser("bot", help="record Save / Not interested presses").set_defaults(func=cmd_bot)
-    sub.add_parser("saved", help="list jobs you saved").set_defaults(func=cmd_saved)
-
+    commands = parser.add_subparsers(dest="command", required=True)
+    add = commands.add_parser
+    p = add("demo", help="try it with sample jobs, no keys needed")
+    p.add_argument("--yes", action="store_true", help="answer yes to every job")
+    p.set_defaults(run=demo)
+    add("check", help="show what is set up and test the model").set_defaults(run=check)
+    p = add("scan", help="scan once and answer in this window")
+    p.add_argument("--dry-run", action="store_true", help="only list the jobs")
+    p.set_defaults(run=scan)
+    add("bot", help="run the Telegram bot").set_defaults(run=bot)
+    add("setup-telegram", help="find your Telegram chat id").set_defaults(run=setup_telegram)
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )
-    return args.func(args)
+    try:
+        args.run(args)
+    except (ConfigError, TelegramError, TrackerBusy) as err:
+        print(err, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print()
+    return 0
 
 
 if __name__ == "__main__":

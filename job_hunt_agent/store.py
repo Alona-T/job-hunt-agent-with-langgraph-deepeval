@@ -1,72 +1,75 @@
-"""SQLite: which jobs were already sent, and your Save / Not interested choices."""
+"""SQLite: jobs you have been shown, and facts already read, so nothing is paid for twice."""
 
 from __future__ import annotations
 
 import hashlib
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .models import Decision, Facts, Job
+
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS seen (
-    job_id TEXT PRIMARY KEY,
-    short_id TEXT UNIQUE,
-    title TEXT,
-    company TEXT,
-    url TEXT,
-    bucket TEXT,
-    fit_score INTEGER,
-    sent_at TEXT
-);
-CREATE TABLE IF NOT EXISTS feedback (
-    job_id TEXT PRIMARY KEY,
-    choice TEXT CHECK (choice IN ('save', 'skip')),
-    at TEXT
-);
+CREATE TABLE IF NOT EXISTS shown (
+    short_id TEXT PRIMARY KEY, job_id TEXT, decision TEXT, shown_at TEXT);
+CREATE TABLE IF NOT EXISTS facts (key TEXT PRIMARY KEY, facts TEXT);
+CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY, value TEXT);
 """
-
-
-def short_id(job_id: str) -> str:
-    """Telegram button data is limited to 64 bytes, so buttons carry a short hash."""
-    return hashlib.sha1(job_id.encode()).hexdigest()[:12]
 
 
 class Store:
     def __init__(self, path: Path | str):
-        self.conn = sqlite3.connect(str(path))
-        self.conn.executescript(SCHEMA)
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # LangGraph reads postings in several threads.
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.lock = threading.Lock()
+        self.db.executescript(SCHEMA)
 
-    def unseen(self, job_ids: list[str]) -> set[str]:
-        if not job_ids:
-            return set()
-        marks = ",".join("?" * len(job_ids))
-        rows = self.conn.execute(f"SELECT job_id FROM seen WHERE job_id IN ({marks})", job_ids)
-        return set(job_ids) - {r[0] for r in rows}
+    def _run(self, sql: str, args: tuple = ()) -> list[tuple]:
+        with self.lock, self.db:
+            return self.db.execute(sql, args).fetchall()
 
-    def mark_sent(self, rows: list[tuple[str, str, str, str, str, int]]) -> None:
-        """rows: (job_id, title, company, url, bucket, fit_score)."""
-        now = datetime.now(UTC).isoformat()
-        self.conn.executemany(
-            "INSERT OR IGNORE INTO seen VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [(r[0], short_id(r[0]), *r[1:], now) for r in rows],
+    def was_shown(self, job: Job) -> bool:
+        return bool(self._run("SELECT 1 FROM shown WHERE short_id = ?", (job.short_id,)))
+
+    def mark_shown(self, decision: Decision) -> None:
+        self._run(
+            "INSERT OR IGNORE INTO shown VALUES (?, ?, ?, ?)",
+            (
+                decision.job.short_id,
+                decision.job.id,
+                decision.model_dump_json(),
+                datetime.now(UTC).isoformat(),
+            ),
         )
-        self.conn.commit()
 
-    def job_for_short_id(self, short: str) -> str | None:
-        row = self.conn.execute("SELECT job_id FROM seen WHERE short_id = ?", (short,)).fetchone()
-        return row[0] if row else None
+    def decision(self, short_id: str) -> Decision | None:
+        rows = self._run("SELECT decision FROM shown WHERE short_id = ?", (short_id,))
+        return Decision.model_validate_json(rows[0][0]) if rows else None
 
-    def record_feedback(self, job_id: str, choice: str) -> None:
-        self.conn.execute(
-            "INSERT OR REPLACE INTO feedback VALUES (?, ?, ?)",
-            (job_id, choice, datetime.now(UTC).isoformat()),
+    @staticmethod
+    def _facts_key(job: Job, reader: str) -> str:
+        text = "\n".join((reader, job.id, job.title, job.location, job.description))
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def facts(self, job: Job, reader: str) -> Facts | None:
+        rows = self._run("SELECT facts FROM facts WHERE key = ?", (self._facts_key(job, reader),))
+        return Facts.model_validate_json(rows[0][0]) if rows else None
+
+    def save_facts(self, job: Job, reader: str, facts: Facts) -> None:
+        self._run(
+            "INSERT OR REPLACE INTO facts VALUES (?, ?)",
+            (self._facts_key(job, reader), facts.model_dump_json()),
         )
-        self.conn.commit()
 
-    def saved(self) -> list[tuple[str, str, str]]:
-        return list(
-            self.conn.execute(
-                "SELECT s.title, s.company, s.url FROM feedback f JOIN seen s USING (job_id) "
-                "WHERE f.choice = 'save' ORDER BY f.at DESC"
-            )
-        )
+    def note(self, name: str) -> str | None:
+        rows = self._run("SELECT value FROM notes WHERE name = ?", (name,))
+        return rows[0][0] if rows else None
+
+    def set_note(self, name: str, value: str | None) -> None:
+        if value is None:
+            self._run("DELETE FROM notes WHERE name = ?", (name,))
+        else:
+            self._run("INSERT OR REPLACE INTO notes VALUES (?, ?)", (name, value))

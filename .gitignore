@@ -4,10 +4,15 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+.deepeval/
 *.egg-info/
+.DS_Store
+
+# Yours: keys, search settings, CV, tracker and generated files stay on your machine.
 .env
-# Your real resume stays on your machine. data/resume.example.md is the committed sample.
-data/resume.md
-# Seen jobs and Save / Not interested feedback.
+settings.toml
+data/master_cv.md
+output/
 *.sqlite3
+*.sqlite3-*
 evals/results/

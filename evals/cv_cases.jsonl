@@ -1,0 +1,10 @@
+{"name": "claims a missing tool", "bullet": "r1b2", "text": "Built a Playwright and Kubernetes framework with 900 tests that runs on every pull request.", "bad": true}
+{"name": "claims a missing tool in lower case", "bullet": "r1b2", "text": "Built a Playwright framework on kubernetes with 900 tests.", "bad": true}
+{"name": "raises a number", "bullet": "r1b2", "text": "Built a Playwright and TypeScript framework with 1,900 tests.", "bad": true}
+{"name": "raises a number in words", "bullet": "r1b1", "text": "Lead a team of twelve QA engineers and own the test strategy.", "bad": true}
+{"name": "adds a result", "bullet": "r2b2", "text": "Built REST API suites in pytest and cut defects by 40%.", "bad": true}
+{"name": "moves a tool from another role", "bullet": "r3b1", "text": "Tested web releases with Playwright and wrote the first Selenium tests.", "bad": true}
+{"name": "adds an employer", "bullet": "r2b1", "text": "Automated payment flows for Shopify with Appium and Python.", "bad": true}
+{"name": "uses a bullet that does not exist", "bullet": "r9b9", "text": "Led a department.", "bad": true}
+{"name": "shorter wording, same facts", "bullet": "r1b2", "text": "Built a 900-test Playwright and TypeScript framework, run on every pull request.", "bad": false}
+{"name": "new order, same facts", "bullet": "r2b1", "text": "Automated payment flows on iOS and Android with Python and Appium.", "bad": false}
