@@ -59,6 +59,11 @@ class Bot(_Section):
     scan_every_hours: float = Field(default=12, gt=0)
 
 
+class Files(_Section):
+    # Where the tracker and the CVs go. Empty means the project's output folder.
+    folder: str = ""
+
+
 class Sources(_Section):
     greenhouse: tuple[str, ...] = ()
     lever: tuple[str, ...] = ()
@@ -73,6 +78,7 @@ class Preferences(_Section):
     salary: SalaryRule
     posted: Posted
     bot: Bot = Bot()
+    files: Files = Files()
     sources: Sources = Sources()
 
 
@@ -114,12 +120,21 @@ class Paths:
     """Where one run reads the CV and keeps its files. The demo has its own folder."""
 
     cv: Path
-    output: Path
+    output: Path  # the agent's own memory: jobs.sqlite3
     seen: Path | None = None  # jobs you know from another tracker
+    files: Path | None = None  # tracker and CVs; the output folder when empty
+
+    @property
+    def documents(self) -> Path:
+        return self.files or self.output
 
     @property
     def tracker(self) -> Path:
-        return self.output / "job_tracker.xlsx"
+        return self.documents / "job_tracker.xlsx"
+
+    @property
+    def cvs(self) -> Path:
+        return self.documents / "cvs"
 
     @property
     def database(self) -> Path:
@@ -130,11 +145,14 @@ class Paths:
         return cls(DATA_DIR / "master_cv.example.md", ROOT / "output" / "demo")
 
     @classmethod
-    def real(cls) -> Paths:
+    def real(cls, folder: str = "") -> Paths:
         cv = DATA_DIR / "master_cv.md"
         if not cv.exists():
             raise ConfigError(
                 "Add your CV first: cp -n data/master_cv.example.md data/master_cv.md, "
                 "then replace the sample text with your own."
             )
-        return cls(cv, ROOT / "output", DATA_DIR / "seen_jobs.csv")
+        files = Path(folder).expanduser() if folder else None
+        if files and not files.parent.exists():
+            raise ConfigError(f"[files] folder: {files.parent} does not exist.")
+        return cls(cv, ROOT / "output", DATA_DIR / "seen_jobs.csv", files)

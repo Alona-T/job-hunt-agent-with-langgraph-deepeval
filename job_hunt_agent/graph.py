@@ -147,7 +147,7 @@ def scan(deps: ScanDeps) -> ScanState:
 @dataclass
 class ApplicationDeps:
     cv_path: Path
-    output: Path
+    cvs: Path  # tailored CVs go here
     tracker: Tracker
     model: BaseChatModel | None = None
 
@@ -206,7 +206,7 @@ def build_application(deps: ApplicationDeps, checkpointer):
         master_cv, problems = master(), state["problems"]
         new = TailoredCV.model_validate(state["tailored"])
         new = cv_tools.restore_originals(master_cv, new, problems)
-        path = deps.output / "cvs" / cv_tools.file_name(master_cv, job_of(state))
+        path = deps.cvs / cv_tools.file_name(master_cv, job_of(state))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(cv_tools.make_pdf(master_cv, new))
         return {"pdf_path": str(path), "tailored": new.model_dump(), "restored": len(problems)}

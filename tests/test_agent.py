@@ -103,7 +103,7 @@ def test_the_question_survives_a_restart(agent, paths):
 
 
 def deps_of(agent):
-    return ApplicationDeps(agent.paths.cv, agent.paths.output, Tracker(agent.paths.tracker))
+    return ApplicationDeps(agent.paths.cv, agent.paths.cvs, Tracker(agent.paths.tracker))
 
 
 def with_model(prefs, paths, *answers):
@@ -357,3 +357,30 @@ def test_an_old_outcome_list_is_replaced(paths):
     [rule] = sheet.data_validations.dataValidation
     assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
     assert sheet["H2"].value == "CV rejected"  # what you picked stays
+
+
+def test_tracker_and_cvs_go_to_your_folder(prefs, paths, tmp_path):
+    from job_hunt_agent.config import Paths
+
+    synced = tmp_path / "iCloud" / "job-hunt"
+    synced.parent.mkdir()
+    mine = Paths(paths.cv, tmp_path / "out", None, synced)
+    agent = Agent(prefs, mine, [SampleJobs()])
+    decision = agent.scan()["selected"][0]
+    agent.open(decision)
+    state = agent.applications.answer(decision.job.short_id, "yes")
+    assert state["pdf_path"].startswith(str(synced / "cvs"))
+    assert (synced / "job_tracker.xlsx").exists()
+    assert (tmp_path / "out" / "jobs.sqlite3").exists()  # the agent's memory stays local
+    assert not (tmp_path / "out" / "job_tracker.xlsx").exists()
+
+
+def test_files_folder_must_be_somewhere_real():
+    from job_hunt_agent.config import ConfigError, Paths
+
+    try:
+        Paths.real("/no/such/place/job-hunt")
+    except ConfigError as err:
+        assert "does not exist" in str(err)
+    else:
+        raise AssertionError("expected a ConfigError")
