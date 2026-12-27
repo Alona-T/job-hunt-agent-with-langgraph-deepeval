@@ -10,6 +10,7 @@ from .cv import parse_cv
 from .graph import ApplicationDeps, Applications, ScanDeps, ScanState, scan
 from .llm import load_model
 from .models import Decision, WorkMode
+from .seen import SeenJobs
 from .sources import Source, configured_sources
 from .store import Store
 from .tracker import Tracker
@@ -27,7 +28,8 @@ class Agent:
         self.paths = paths
         parse_cv(paths.cv.read_text(encoding="utf-8"))  # report a broken CV now, not after a yes
         self.store = Store(paths.database)
-        self.scan_deps = ScanDeps(sources, prefs, model, model_name, self.store)
+        self.seen = SeenJobs.from_csv(paths.seen)
+        self.scan_deps = ScanDeps(sources, prefs, model, model_name, self.store, self.seen)
         self.applications = Applications(
             ApplicationDeps(paths.cv, paths.output, Tracker(paths.tracker), model), paths.database
         )
@@ -71,6 +73,8 @@ def summary(state: ScanState) -> str:
         f"{len(state['selected'])} new matches out of {state['found']} jobs. "
         f"{len(state['unverified'])} more need a look from you."
     )
+    if seen := state.get("already_seen"):
+        text += f" Skipped {seen} you already have in your skip list."
     if errors := state.get("errors"):
         text += "\nProblems:\n" + "\n".join(
             f"- {error}" + (f" ({count} times)" if count > 1 else "")

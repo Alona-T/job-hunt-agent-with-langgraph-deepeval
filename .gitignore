@@ -12,6 +12,7 @@ __pycache__/
 .env
 settings.toml
 data/master_cv.md
+data/seen_jobs.csv
 output/
 *.sqlite3
 *.sqlite3-*

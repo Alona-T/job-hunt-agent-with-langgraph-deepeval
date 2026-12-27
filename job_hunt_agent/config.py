@@ -115,6 +115,7 @@ class Paths:
 
     cv: Path
     output: Path
+    seen: Path | None = None  # jobs you know from another tracker
 
     @property
     def tracker(self) -> Path:
@@ -136,4 +137,4 @@ class Paths:
                 "Add your CV first: cp -n data/master_cv.example.md data/master_cv.md, "
                 "then replace the sample text with your own."
             )
-        return cls(cv, ROOT / "output")
+        return cls(cv, ROOT / "output", DATA_DIR / "seen_jobs.csv")

@@ -254,3 +254,106 @@ def test_helpful_setup_errors(tmp_path, monkeypatch):
         load_model("openai:some-model")
     with pytest.raises(ConfigError, match="provider:model"):
         load_model("some-model")
+
+
+def test_jobs_in_the_skip_list_are_not_sent(prefs, paths, tmp_path):
+    from job_hunt_agent.config import Paths
+    from job_hunt_agent.seen import SeenJobs
+
+    jobs = SampleJobs().fetch()
+    first = Agent(prefs, paths, [SampleJobs()]).scan()["selected"]
+    assert first, "the sample needs matches for this test"
+    known = first[0].job
+    other = first[1].job if len(first) > 1 else None
+    skip = tmp_path / "seen_jobs.csv"
+    # Exported from another tracker: different column names, "Sr." spelling, link only.
+    skip.write_text(
+        "Found,Company,Role,Posting\n"
+        f"2026-12-01,{known.company} Inc.,{known.title.replace('Senior', 'Sr.')},\n"
+        + (f"2026-12-02,Somebody else,Other job,{other.url}/\n" if other else ""),
+        encoding="utf-8",
+    )
+    fresh = Paths(paths.cv, tmp_path / "out", skip)
+    state = Agent(prefs, fresh, [SampleJobs()]).scan()
+    sent = {d.job.short_id for d in state["selected"] + state["unverified"]}
+    assert known.short_id not in sent
+    if other:
+        assert other.short_id not in sent
+    assert state["already_seen"] == (2 if other else 1)
+    assert "Skipped" in summary(state)
+    assert len(SeenJobs.from_csv(skip)) == (2 if other else 1)
+    assert len(jobs) > len(sent)
+
+
+def test_skip_list_links_keep_the_job_part_of_the_address():
+    from job_hunt_agent.models import Job
+    from job_hunt_agent.seen import SeenJobs
+
+    seen = SeenJobs([{"Link": "https://www.indeed.com/viewjob?jk=abc&utm_source=x"}])
+
+    def job(url):
+        return Job(id=url, source="t", title="QA Lead", company="X", location="", url=url)
+
+    assert job("https://indeed.com/viewjob?jk=abc") in seen
+    assert job("https://www.indeed.com/viewjob?jk=other") not in seen
+
+
+def test_outcome_column_has_a_dropdown_and_old_files_get_it(agent, paths):
+    from openpyxl import Workbook
+
+    from job_hunt_agent.tracker import OUTCOMES
+
+    job, other = (d.job for d in agent.scan()["selected"][:2])
+    # A tracker made before the Outcome column, with a note you typed.
+    old = Workbook()
+    old.remove(old.active)
+    applied = old.create_sheet("Applied")
+    applied.append(
+        ["Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer", "Job ID"]
+    )
+    applied.append([None, job.title, job.company, "x", "y", "HR call Friday", None, job.id])
+    old.create_sheet("Rejected").append(["Date", "Position", "Company", "Salary", "Job ID"])
+    paths.tracker.parent.mkdir(parents=True, exist_ok=True)
+    old.save(paths.tracker)
+
+    tracker = Tracker(paths.tracker)
+    assert not tracker.add_applied(job, "x", "y")  # still known by its Job ID
+    assert tracker.add_applied(other, "x", "y")
+    sheet = load_workbook(paths.tracker)["Applied"]
+    header = [c.value for c in sheet[1]]
+    assert header[-2:] == ["Outcome", "Job ID"]
+    assert sheet.cell(2, header.index("Interviews") + 1).value == "HR call Friday"
+    assert sheet.cell(2, header.index("Job ID") + 1).value == job.id
+    assert sheet.cell(3, header.index("Job ID") + 1).value == other.id
+    [rule] = sheet.data_validations.dataValidation
+    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
+    assert str(rule.sqref) == "H2:H1000"
+    lists = load_workbook(paths.tracker)["Lists"]
+    assert lists.sheet_state == "hidden"
+    assert [c.value for c in lists["A"]] == OUTCOMES
+
+
+def test_an_old_outcome_list_is_replaced(paths):
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from job_hunt_agent.models import Job
+    from job_hunt_agent.tracker import OUTCOMES
+
+    tracker = Tracker(paths.tracker)
+    first = Job(id="a", source="t", title="QA Lead", company="A", location="", url="https://a")
+    assert tracker.add_applied(first, "x", "y")
+    book = load_workbook(paths.tracker)
+    sheet = book["Applied"]
+    sheet.data_validations.dataValidation.clear()
+    old = DataValidation(type="list", formula1='"CV rejected,Offer"')
+    old.add("H2:H1000")
+    sheet.add_data_validation(old)
+    sheet["H2"] = "CV rejected"
+    book.save(paths.tracker)
+
+    second = Job(id="b", source="t", title="QA Lead", company="B", location="", url="https://b")
+    assert tracker.add_applied(second, "x", "y")
+    sheet = load_workbook(paths.tracker)["Applied"]
+    [rule] = sheet.data_validations.dataValidation
+    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
+    assert sheet["H2"].value == "CV rejected"  # what you picked stays
