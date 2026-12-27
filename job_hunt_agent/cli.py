@@ -97,9 +97,12 @@ def setup_telegram(args: argparse.Namespace) -> None:
     chats = {u["message"]["chat"]["id"]: u["message"]["chat"] for u in updates if "message" in u}
     if not chats:
         raise ConfigError("No message arrived. Send your bot a message and run this again.")
+    if len(chats) > 1:
+        print("More than one chat messaged your bot. Pick the one with your name:")
     for chat_id, chat in chats.items():
-        print(f"TELEGRAM_CHAT_ID={chat_id}   ({chat.get('first_name') or chat.get('title')})")
-    print("Put your line in .env, without the name. Then run: job-hunt bot")
+        name = chat.get("first_name") or chat.get("title") or "unknown"
+        print(f"  {name}: TELEGRAM_CHAT_ID={chat_id}")
+    print("Copy the TELEGRAM_CHAT_ID=... line into .env. Then run: job-hunt bot")
 
 
 def main(argv: list[str] | None = None) -> int:
