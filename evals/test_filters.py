@@ -5,6 +5,7 @@ older than the limit, unless reposted recently. One leak fails the run.
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -134,3 +135,39 @@ def test_other_cities(city, text, prefs):
         update={"location": city, "work_mode": None, "description": f"{text} Salary: $180,000 CAD."}
     )
     assert decide(job, read_with_rules(job), prefs).verdict != "selected"
+
+
+# You can't work in the US, but a US company that hires in Canada is fine.
+CANADA_ONLY = [
+    ("United States (Remote)", "Remote role. US only.", "rejected"),
+    ("United States (Remote)", "Must be authorized to work in the United States.", "rejected"),
+    ("United States (Remote)", "We are not hiring in Canada at this time.", "rejected"),
+    ("United States (Remote)", "We also hire in Canada.", "unverified"),
+    ("US - Remote", "Candidates in the US or Canada are welcome to apply.", "unverified"),
+    ("Remote - US or Canada", "Fully remote.", "selected"),
+    ("Remote, Canada", "Fully remote.", "selected"),
+]
+
+
+@pytest.mark.parametrize("location, sentence, expect", CANADA_ONLY)
+def test_canada_only(location, sentence, expect, prefs):
+    rule = prefs.model_copy(
+        update={"location": prefs.location.model_copy(update={"remote_countries": ["CA"]})}
+    )
+    body = (
+        f"{sentence} You will own test automation in Python and Playwright, test REST APIs, "
+        "run suites in CI, and mentor engineers. Salary: $150,000 - $170,000 CAD per year."
+    )
+    job = Job(
+        id="ca",
+        source="eval",
+        title="QA Lead",
+        company="Example Co",
+        location=location,
+        url="https://example.com/ca",
+        description=body,
+        work_mode="remote",
+        posted_at=datetime.now(UTC) - timedelta(days=5),
+    )
+    verdict = decide(job, read_with_rules(job), rule).verdict
+    assert verdict.value == expect, f"{location} / {sentence}"

@@ -133,7 +133,7 @@ class Paths:
         cv = DATA_DIR / "master_cv.md"
         if not cv.exists():
             raise ConfigError(
-                "Add your CV first: cp data/master_cv.example.md data/master_cv.md, "
+                "Add your CV first: cp -n data/master_cv.example.md data/master_cv.md, "
                 "then replace the sample text with your own."
             )
         return cls(cv, ROOT / "output")

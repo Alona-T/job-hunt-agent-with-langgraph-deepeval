@@ -26,28 +26,42 @@ It shows three matches out of eight jobs. Answer `y` to one, then open the PDF a
 **1. Say what you want.** Copy the example settings and edit the copy.
 
 ```bash
-cp settings.example.toml settings.toml
+cp -n settings.example.toml settings.toml
 ```
 
-| Filter | Example setting |
-| --- | --- |
-| Titles | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
-| Location | Remote in Canada or the US, or hybrid / onsite in Greater Vancouver |
-| Salary | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
-| Posted | In the last 60 days, or reposted in the last 30 |
+Every filter is a setting in your `settings.toml`, and the code holds no personal values. Git ignores `settings.toml`, so your choices stay on your computer. The example is a QA engineer in Vancouver:
+
+| Filter | Setting | Example value |
+| --- | --- | --- |
+| Titles | `[titles] include`, `exclude` | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
+| Remote | `[location] remote_countries` | `["CA", "US"]`: remote jobs open to people in Canada or the US. Use `["CA"]` if you can only work in Canada, or `[]` to skip remote jobs |
+| Hybrid / onsite | `[location] cities`, `region` | Cities in Greater Vancouver, in BC |
+| Salary | `[salary] minimum`, `currency`, `exchange_rates` | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
+| Posted | `[posted] max_age_days`, `reposted_max_age_days` | In the last 60 days, or reposted in the last 30 |
+| Job boards | `[sources]` | Company boards on Greenhouse, Lever and Ashby, plus Himalayas and We Work Remotely |
+| Scan schedule | `[bot] scan_every_hours` | Every 12 hours |
+
+A typo or unknown setting stops the app with a message that names it. Run `job-hunt check` to see which settings it loaded. If a remote job is listed in a country not on your list, but its text says it also hires in yours, you see it as unverified with that sentence quoted, so you can decide.
 
 A salary range is compared by its top, so 110-150k passes a 130k minimum. Set `compare = "bottom"` to be stricter. Jobs with no salary are shown as "Not posted"; set `show_if_not_posted = false` to drop them.
+
+Run every command below from the project folder, with the virtual environment turned on. A new Terminal window starts without it, and then you get `command not found: job-hunt`. Turn it on again with:
+
+```bash
+cd job-hunt-agent-with-langgraph-deepeval
+source venv/bin/activate
+```
 
 **2. Add your CV.** Keep the headings and replace the text. Git ignores this file.
 
 ```bash
-cp data/master_cv.example.md data/master_cv.md
+cp -n data/master_cv.example.md data/master_cv.md
 ```
 
 **3. Pick a model and add keys.**
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 ```
 
 | `MODEL` in `.env` | Key | Extra install |
@@ -59,7 +73,7 @@ cp .env.example .env
 
 These are API keys, billed separately from a ChatGPT or Claude subscription. With `MODEL` empty, simple rules read the posts, and tailoring only reorders your CV without rewording it.
 
-**4. Set up Telegram.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token in `.env`. Then get your chat id:
+**4. Set up Telegram.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token in `.env`. Then get your chat id. Run this, open the link it shows, and send your bot any message. It prints a `TELEGRAM_CHAT_ID=...` line to add to `.env`:
 
 ```bash
 job-hunt setup-telegram

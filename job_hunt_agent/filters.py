@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from .config import Location, Posted, Preferences, SalaryRule, Titles
 from .models import Decision, Facts, Job, Verdict, WorkMode
 from .places import CA_PROVINCES, US_STATES, countries_in, has_word, is_country_only, split_places
-from .reading import guess_period, only_total_pay, plausible_pay, read_with_rules
+from .reading import _WHERE, guess_period, only_total_pay, plausible_pay, read_with_rules
 
 PER_YEAR = {"year": 1, "month": 12, "week": 52, "day": 260, "hour": 2080}
 PERIOD_WORDS = {"annual": "year", "yearly": "year", "hourly": "hour", "monthly": "month"}
@@ -110,6 +110,12 @@ def check_location(job: Job, facts: Facts, rule: Location) -> WorkMode:
             raise Unverified("remote, but the post does not say from which countries")
         if countries & {*rule.remote_countries, "*"}:
             return mode
+        said = _also_open_to(job, set(rule.remote_countries))
+        if said:
+            # The location says one country, the text names one of yours. Let a person check.
+            raise Unverified(
+                f"listed as remote from {', '.join(sorted(countries))}, but the post says: {said}"
+            )
         raise Reject(f"remote, but only from {', '.join(sorted(countries))}")
     if None in nearby:
         raise Unverified(f"{job.location}: the post does not say which region")
@@ -118,6 +124,21 @@ def check_location(job: Job, facts: Facts, rule: Location) -> WorkMode:
     if mode is WorkMode.UNKNOWN:
         raise Reject(f"{job.location}, and the post does not say it is remote")
     raise Reject(f"{mode} in {job.location}")
+
+
+_HIRING = re.compile(r"\b(hire|hiring|hires|employ|open to|considered|welcome)\b", re.I)
+_NOT = re.compile(r"\b(not|no|cannot|can't|unable|excluding|except)\b", re.I)
+
+
+def _also_open_to(job: Job, wanted: set[str]) -> str:
+    """A sentence that says people in one of your countries can apply, or ""."""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", job.description):
+        if not (countries_in(sentence) & wanted) or _NOT.search(sentence):
+            continue
+        if _WHERE.search(sentence) or _HIRING.search(sentence):
+            sentence = sentence.strip()
+            return sentence if len(sentence) <= 120 else sentence[:117] + "..."
+    return ""
 
 
 def _work_mode(job: Job, facts: Facts) -> WorkMode:

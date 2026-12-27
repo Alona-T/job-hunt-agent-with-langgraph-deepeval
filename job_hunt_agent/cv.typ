@@ -34,7 +34,7 @@
   let (title, ..rest) = role.heading
   let dates = if rest.len() > 0 { rest.pop() } else { "" }
   block(above: 0.9em, below: 0.6em, sticky: true)[
-    *#title*#if rest.len() > 0 [, #rest.join(", ")] #h(1fr) #dates
+    *#title*#if rest.len() > 0 [, #rest.join(", ")] #h(1em) #h(1fr) #box(dates)
   ]
   list(..role.bullets.map(b => [#b]))
 }
