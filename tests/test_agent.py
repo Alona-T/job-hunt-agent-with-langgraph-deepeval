@@ -29,7 +29,14 @@ INVENTED = TailoredCV(
 
 
 def rows(path, tab):
-    return [r for r in load_workbook(path)[tab].iter_rows(min_row=2, values_only=True) if r[1]]
+    """Each row as {column name: value}."""
+    sheet = load_workbook(path)[tab]
+    header = [c.value for c in sheet[1]]
+    return [
+        dict(zip(header, r, strict=True))
+        for r in sheet.iter_rows(min_row=2, values_only=True)
+        if any(r)
+    ]
 
 
 def test_scan_sorts_the_sample_jobs(agent):
@@ -82,8 +89,13 @@ def test_yes_makes_a_cv_and_one_applied_row(agent, paths):
     assert state["status"] == "applied"
     assert (paths.output / "cvs").joinpath(state["pdf_path"]).read_bytes().startswith(b"%PDF")
     [row] = rows(paths.tracker, "Applied")
-    assert row[0].date() == date.today()
-    assert row[1:4] == ("Senior SDET", "Cedar Cloud", "145,000-170,000 CAD/year")
+    assert row["Date"].date() == date.today()
+    assert (row["Position"], row["Company"], row["Salary"]) == (
+        "Senior SDET",
+        "Cedar Cloud",
+        "145,000-170,000 CAD/year",
+    )
+    assert row["Outcome"] is None
     assert rows(paths.tracker, "Rejected") == []
     assert agent.applications.waiting_for(short_id) is None
 
@@ -136,14 +148,16 @@ def test_tracker_keeps_what_you_typed(agent, paths):
     tracker = Tracker(paths.tracker)
     assert tracker.add_applied(job, "x", "y")
     book = load_workbook(paths.tracker)
-    book["Applied"]["F2"] = "Phone screen on Friday"
+    book["Applied"]["G2"] = "Phone screen on Friday"
+    book["Applied"]["B2"] = "HR screen: in progress"
     book.save(paths.tracker)
     other = job.model_copy(update={"id": "other", "title": "=HYPERLINK(1)"})
     assert tracker.add_applied(other, "x", "y")
     assert not tracker.add_applied(job, "x", "y")
     sheet = load_workbook(paths.tracker)["Applied"]
-    assert sheet["F2"].value == "Phone screen on Friday"
-    assert (sheet["B3"].value, sheet["B3"].data_type) == ("=HYPERLINK(1)", "s")
+    assert sheet["G2"].value == "Phone screen on Friday"
+    assert sheet["B2"].value == "HR screen: in progress"
+    assert (sheet["C3"].value, sheet["C3"].data_type) == ("=HYPERLINK(1)", "s")
 
 
 class FakeTelegram(Telegram):
@@ -298,67 +312,6 @@ def test_skip_list_links_keep_the_job_part_of_the_address():
     assert job("https://www.indeed.com/viewjob?jk=other") not in seen
 
 
-def test_outcome_column_has_a_dropdown_and_old_files_get_it(agent, paths):
-    from openpyxl import Workbook
-
-    from job_hunt_agent.tracker import OUTCOMES
-
-    job, other = (d.job for d in agent.scan()["selected"][:2])
-    # A tracker made before the Outcome column, with a note you typed.
-    old = Workbook()
-    old.remove(old.active)
-    applied = old.create_sheet("Applied")
-    applied.append(
-        ["Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer", "Job ID"]
-    )
-    applied.append([None, job.title, job.company, "x", "y", "HR call Friday", None, job.id])
-    old.create_sheet("Rejected").append(["Date", "Position", "Company", "Salary", "Job ID"])
-    paths.tracker.parent.mkdir(parents=True, exist_ok=True)
-    old.save(paths.tracker)
-
-    tracker = Tracker(paths.tracker)
-    assert not tracker.add_applied(job, "x", "y")  # still known by its Job ID
-    assert tracker.add_applied(other, "x", "y")
-    sheet = load_workbook(paths.tracker)["Applied"]
-    header = [c.value for c in sheet[1]]
-    assert header[-2:] == ["Outcome", "Job ID"]
-    assert sheet.cell(2, header.index("Interviews") + 1).value == "HR call Friday"
-    assert sheet.cell(2, header.index("Job ID") + 1).value == job.id
-    assert sheet.cell(3, header.index("Job ID") + 1).value == other.id
-    [rule] = sheet.data_validations.dataValidation
-    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
-    assert str(rule.sqref) == "H2:H1000"
-    lists = load_workbook(paths.tracker)["Lists"]
-    assert lists.sheet_state == "hidden"
-    assert [c.value for c in lists["A"]] == OUTCOMES
-
-
-def test_an_old_outcome_list_is_replaced(paths):
-    from openpyxl.worksheet.datavalidation import DataValidation
-
-    from job_hunt_agent.models import Job
-    from job_hunt_agent.tracker import OUTCOMES
-
-    tracker = Tracker(paths.tracker)
-    first = Job(id="a", source="t", title="QA Lead", company="A", location="", url="https://a")
-    assert tracker.add_applied(first, "x", "y")
-    book = load_workbook(paths.tracker)
-    sheet = book["Applied"]
-    sheet.data_validations.dataValidation.clear()
-    old = DataValidation(type="list", formula1='"CV rejected,Offer"')
-    old.add("H2:H1000")
-    sheet.add_data_validation(old)
-    sheet["H2"] = "CV rejected"
-    book.save(paths.tracker)
-
-    second = Job(id="b", source="t", title="QA Lead", company="B", location="", url="https://b")
-    assert tracker.add_applied(second, "x", "y")
-    sheet = load_workbook(paths.tracker)["Applied"]
-    [rule] = sheet.data_validations.dataValidation
-    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
-    assert sheet["H2"].value == "CV rejected"  # what you picked stays
-
-
 def test_tracker_and_cvs_go_to_your_folder(prefs, paths, tmp_path):
     from job_hunt_agent.config import Paths
 
@@ -384,3 +337,61 @@ def test_files_folder_must_be_somewhere_real():
         assert "does not exist" in str(err)
     else:
         raise AssertionError("expected a ConfigError")
+
+
+def test_outcome_is_second_with_a_typed_dropdown(paths):
+    from job_hunt_agent.models import Job
+    from job_hunt_agent.tracker import OUTCOMES
+
+    tracker = Tracker(paths.tracker)
+    assert tracker.add_applied(
+        Job(id="a", source="t", title="QA Lead", company="A", url=""), "x", "y"
+    )
+    sheet = load_workbook(paths.tracker)["Applied"]
+    assert [c.value for c in sheet[1]][:3] == ["Date", "Outcome", "Position"]
+    [rule] = sheet.data_validations.dataValidation
+    # Typed into the rule, so Numbers and Google Sheets show it too. Excel allows 255.
+    assert rule.formula1 == '"' + ",".join(OUTCOMES) + '"'
+    assert len(rule.formula1) - 2 <= 255
+    assert str(rule.sqref) == "B2:B1000"
+
+
+def test_an_older_tracker_is_reordered_and_keeps_everything(paths):
+    from openpyxl import Workbook
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from job_hunt_agent.models import Job
+
+    # The layout from the day before: Outcome near the end, choices on a hidden tab.
+    old = Workbook()
+    old.remove(old.active)
+    applied = old.create_sheet("Applied")
+    applied.append(
+        ["Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer",
+         "Outcome", "Job ID", "My notes"]
+    )  # fmt: skip
+    applied.append([date(2026, 12, 1), "QA Lead", "A", "x", "y", "HR call", None,
+                    "Offer: declined by you", "a", "call back"])  # fmt: skip
+    applied["B2"].hyperlink = "https://a.example/job"
+    rule = DataValidation(type="list", formula1="Lists!$A$1:$A$14")
+    rule.add("H2:H1000")
+    applied.add_data_validation(rule)
+    old.create_sheet("Rejected").append(["Date", "Position", "Company", "Salary", "Job ID"])
+    old.create_sheet("Lists").append(["No response"])
+    paths.tracker.parent.mkdir(parents=True, exist_ok=True)
+    old.save(paths.tracker)
+
+    tracker = Tracker(paths.tracker)
+    assert not tracker.add_applied(
+        Job(id="a", source="t", title="QA Lead", company="A", url=""), "x", "y"
+    )
+    book = load_workbook(paths.tracker)
+    assert "Lists" not in book.sheetnames
+    sheet = book["Applied"]
+    [row] = rows(paths.tracker, "Applied")
+    assert [c.value for c in sheet[1]][:2] == ["Date", "Outcome"]
+    assert [c.value for c in sheet[1]][-1] == "My notes"  # your own column stays
+    assert row["Outcome"] == "Offer: declined"  # renamed to today's choice
+    assert (row["Interviews"], row["My notes"], row["Job ID"]) == ("HR call", "call back", "a")
+    assert sheet["C2"].hyperlink.target == "https://a.example/job"
+    assert str(sheet.data_validations.dataValidation[0].sqref) == "B2:B1000"
