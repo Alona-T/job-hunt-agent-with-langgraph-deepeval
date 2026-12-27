@@ -24,8 +24,24 @@ COLUMNS = {
     ],
     REJECTED: ["Date", "Position", "Company", "Salary", "Job ID"],
 }  # fmt: skip
+LISTS = "Lists"
 # How far an application got. You pick one in Excel; the agent leaves it empty.
-OUTCOMES = ["CV rejected", "1st round (HR)", "Tech round(s)", "Offer"]
+OUTCOMES = [
+    "No response",
+    "CV rejected",
+    "HR screen: in progress",
+    "HR screen: rejected",
+    "Tech round(s): in progress",
+    "Tech round(s): rejected",
+    "Final round: in progress",
+    "Final round: rejected",
+    "Offer: received",
+    "Offer: rejected by them",
+    "Offer: declined by you",
+    "Offer: accepted",
+    "Withdrawn by you",
+    "Closed",
+]
 WIDTHS = {"Date": 12, "Position": 38, "Company": 24, "Salary": 28, "Feedback on CV": 60}
 
 
@@ -49,7 +65,7 @@ class Tracker:
         if self.path.with_name(f"~${self.path.name}").exists():
             raise TrackerBusy(f"{self.path.name} is open. Close it and try again.")
         book = self._open()
-        if _add_outcome_column(book[APPLIED]):
+        if _add_outcome_column(book[APPLIED]) | _outcome_dropdown(book[APPLIED]):
             self._save(book)
         for sheet in (book[APPLIED], book[REJECTED]):
             header = [cell.value for cell in sheet[1]]
@@ -99,12 +115,31 @@ class Tracker:
             raise TrackerBusy(f"{self.path.name} is open. Close it and try again.") from err
 
 
-def _outcome_dropdown(sheet) -> None:
+def _outcome_dropdown(sheet) -> bool:
+    """Puts today's choices on the Outcome column. True when it had to change them."""
     header = [cell.value for cell in sheet[1]]
+    if "Outcome" not in header:
+        return False
     letter = sheet.cell(1, header.index("Outcome") + 1).column_letter
-    choices = DataValidation(type="list", formula1='"' + ",".join(OUTCOMES) + '"', allow_blank=True)
+    # Excel allows 255 characters in a typed list, so the choices live on a hidden tab.
+    book = sheet.parent
+    lists = book[LISTS] if LISTS in book.sheetnames else book.create_sheet(LISTS)
+    lists.sheet_state = "hidden"
+    changed = [lists.cell(i, 1).value for i in range(1, lists.max_row + 1)] != OUTCOMES
+    if changed:
+        lists.delete_cols(1)
+        for i, outcome in enumerate(OUTCOMES, 1):
+            lists.cell(i, 1, outcome)
+    formula = f"{LISTS}!$A$1:$A${len(OUTCOMES)}"
+    on_column = [v for v in sheet.data_validations.dataValidation if f"{letter}2" in str(v.sqref)]
+    if [v.formula1 for v in on_column] == [formula]:
+        return changed
+    for old in on_column:
+        sheet.data_validations.dataValidation.remove(old)
+    choices = DataValidation(type="list", formula1=formula, allow_blank=True)
     choices.add(f"{letter}2:{letter}1000")
     sheet.add_data_validation(choices)
+    return True
 
 
 def _add_outcome_column(sheet) -> bool:
@@ -122,5 +157,4 @@ def _add_outcome_column(sheet) -> bool:
     sheet.column_dimensions[letter].hidden = False
     job_id = sheet.cell(1, column + 1).column_letter
     sheet.column_dimensions[job_id].hidden = True
-    _outcome_dropdown(sheet)
     return True

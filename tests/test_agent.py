@@ -326,5 +326,34 @@ def test_outcome_column_has_a_dropdown_and_old_files_get_it(agent, paths):
     assert sheet.cell(2, header.index("Job ID") + 1).value == job.id
     assert sheet.cell(3, header.index("Job ID") + 1).value == other.id
     [rule] = sheet.data_validations.dataValidation
-    assert rule.formula1 == '"' + ",".join(OUTCOMES) + '"'
+    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
     assert str(rule.sqref) == "H2:H1000"
+    lists = load_workbook(paths.tracker)["Lists"]
+    assert lists.sheet_state == "hidden"
+    assert [c.value for c in lists["A"]] == OUTCOMES
+
+
+def test_an_old_outcome_list_is_replaced(paths):
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from job_hunt_agent.models import Job
+    from job_hunt_agent.tracker import OUTCOMES
+
+    tracker = Tracker(paths.tracker)
+    first = Job(id="a", source="t", title="QA Lead", company="A", location="", url="https://a")
+    assert tracker.add_applied(first, "x", "y")
+    book = load_workbook(paths.tracker)
+    sheet = book["Applied"]
+    sheet.data_validations.dataValidation.clear()
+    old = DataValidation(type="list", formula1='"CV rejected,Offer"')
+    old.add("H2:H1000")
+    sheet.add_data_validation(old)
+    sheet["H2"] = "CV rejected"
+    book.save(paths.tracker)
+
+    second = Job(id="b", source="t", title="QA Lead", company="B", location="", url="https://b")
+    assert tracker.add_applied(second, "x", "y")
+    sheet = load_workbook(paths.tracker)["Applied"]
+    [rule] = sheet.data_validations.dataValidation
+    assert rule.formula1 == f"Lists!$A$1:$A${len(OUTCOMES)}"
+    assert sheet["H2"].value == "CV rejected"  # what you picked stays
