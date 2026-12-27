@@ -31,7 +31,7 @@ class Agent:
         self.seen = SeenJobs.from_csv(paths.seen)
         self.scan_deps = ScanDeps(sources, prefs, model, model_name, self.store, self.seen)
         self.applications = Applications(
-            ApplicationDeps(paths.cv, paths.output, Tracker(paths.tracker), model), paths.database
+            ApplicationDeps(paths.cv, paths.cvs, Tracker(paths.tracker), model), paths.database
         )
 
     @classmethod
@@ -39,7 +39,7 @@ class Agent:
         prefs = load_preferences()
         model = load_model(secrets.model) if secrets.model else None
         sources = configured_sources(prefs, secrets)
-        return cls(prefs, Paths.real(), sources, model, secrets.model or "rules")
+        return cls(prefs, Paths.real(prefs.files.folder), sources, model, secrets.model or "rules")
 
     def scan(self) -> ScanState:
         return scan(self.scan_deps)

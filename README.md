@@ -87,7 +87,9 @@ Acme,Senior SDET,https://jobs.lever.co/acme/123
 Example Co,QA Manager,
 ```
 
-**6. Start it.**
+**6. Optional: open your tracker on your phone.** Set `[files] folder` in `settings.toml` to a synced folder, such as iCloud Drive (`"~/Library/Mobile Documents/com~apple~CloudDocs/job-hunt"`) or a Google Drive folder. The tracker and a `cvs` folder go there. The agent's own memory (`output/jobs.sqlite3`) stays in the project.
+
+**7. Start it.**
 
 ```bash
 job-hunt check    # shows what is set up and tests the model
@@ -133,7 +135,7 @@ flowchart LR
 - **Three outcomes, not two.** If a fact is missing, or the board says "remote" and the text mentions office days, the job is *unverified*. You see it in a separate list with the reason.
 - **It waits for you.** Each job is its own LangGraph run, paused with `interrupt()` and saved in SQLite. You can answer a week later, or after a restart.
 - **The CV stays true.** The model may only pick, order and reword your bullets and write the summary. Code copies employers, dates, education and every skill. A reworded line with a new number, name or tool is sent back once, and then replaced by your own wording. The PDF is at most two pages. Edit [`cv.typ`](job_hunt_agent/cv.typ) to change its look.
-- **The spreadsheet is yours.** `output/job_tracker.xlsx` has an Applied tab (date, position, company, salary, feedback on CV, interviews, offer, outcome) and a Rejected tab (date, position, company, salary). Outcome is a dropdown you fill in, from "No response" and "CV rejected" through HR, tech and final rounds (each "in progress" or "rejected") to the offer, plus "Withdrawn by you" and "Closed". The agent only adds rows and never edits one. A tracker made before the Outcome column gets it the next time a row is added.
+- **The spreadsheet is yours.** `output/job_tracker.xlsx` has an Applied tab (date, outcome, position, company, salary, feedback on CV, interviews, offer) and a Rejected tab (date, position, company, salary). Outcome is a dropdown you fill in, from "No response" and "CV rejected" through HR, tech and final rounds (each "in progress" or "rejected") to the offer, plus "Withdrawn by you" and "Closed". The agent only adds rows and never edits one. A tracker made by an older version gets these columns, in this order, the next time a row is added. Your values, links and own columns stay.
 
 ## Evals
 
