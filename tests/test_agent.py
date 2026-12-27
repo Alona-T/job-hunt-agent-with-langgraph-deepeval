@@ -254,3 +254,45 @@ def test_helpful_setup_errors(tmp_path, monkeypatch):
         load_model("openai:some-model")
     with pytest.raises(ConfigError, match="provider:model"):
         load_model("some-model")
+
+
+def test_jobs_in_the_skip_list_are_not_sent(prefs, paths, tmp_path):
+    from job_hunt_agent.config import Paths
+    from job_hunt_agent.seen import SeenJobs
+
+    jobs = SampleJobs().fetch()
+    first = Agent(prefs, paths, [SampleJobs()]).scan()["selected"]
+    assert first, "the sample needs matches for this test"
+    known = first[0].job
+    other = first[1].job if len(first) > 1 else None
+    skip = tmp_path / "seen_jobs.csv"
+    # Exported from another tracker: different column names, "Sr." spelling, link only.
+    skip.write_text(
+        "Found,Company,Role,Posting\n"
+        f"2026-12-01,{known.company} Inc.,{known.title.replace('Senior', 'Sr.')},\n"
+        + (f"2026-12-02,Somebody else,Other job,{other.url}/\n" if other else ""),
+        encoding="utf-8",
+    )
+    fresh = Paths(paths.cv, tmp_path / "out", skip)
+    state = Agent(prefs, fresh, [SampleJobs()]).scan()
+    sent = {d.job.short_id for d in state["selected"] + state["unverified"]}
+    assert known.short_id not in sent
+    if other:
+        assert other.short_id not in sent
+    assert state["already_seen"] == (2 if other else 1)
+    assert "Skipped" in summary(state)
+    assert len(SeenJobs.from_csv(skip)) == (2 if other else 1)
+    assert len(jobs) > len(sent)
+
+
+def test_skip_list_links_keep_the_job_part_of_the_address():
+    from job_hunt_agent.models import Job
+    from job_hunt_agent.seen import SeenJobs
+
+    seen = SeenJobs([{"Link": "https://www.indeed.com/viewjob?jk=abc&utm_source=x"}])
+
+    def job(url):
+        return Job(id=url, source="t", title="QA Lead", company="X", location="", url=url)
+
+    assert job("https://indeed.com/viewjob?jk=abc") in seen
+    assert job("https://www.indeed.com/viewjob?jk=other") not in seen

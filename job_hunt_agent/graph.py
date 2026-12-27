@@ -33,6 +33,7 @@ from .config import Preferences
 from .filters import decide, screen
 from .models import Decision, Facts, Job, TailoredCV, Verdict
 from .reading import read_with_model, read_with_rules
+from .seen import SeenJobs
 from .sources import Source, collect
 from .store import Store
 from .tracker import Tracker
@@ -51,10 +52,12 @@ class ScanDeps:
     model: BaseChatModel | None = None
     model_name: str = "rules"
     store: Store | None = None
+    seen: SeenJobs | None = None
 
 
 class ScanState(TypedDict, total=False):
     found: int
+    already_seen: int
     to_read: list[Job]
     # Parallel branches write to these two, so they need a reducer.
     decisions: Annotated[list[Decision], operator.add]
@@ -72,7 +75,9 @@ def build_scan(deps: ScanDeps):
         jobs, errors = collect(deps.sources)
         if deps.store:
             jobs = [job for job in jobs if not deps.store.was_shown(job)]
-        return {"found": len(jobs), "to_read": jobs, "errors": errors}
+        known = [job for job in jobs if deps.seen and job in deps.seen]
+        jobs = [job for job in jobs if job not in known]
+        return {"found": len(jobs), "already_seen": len(known), "to_read": jobs, "errors": errors}
 
     def screen_jobs(state: ScanState) -> ScanState:
         """Title and date need no model, so most jobs stop here for free."""
