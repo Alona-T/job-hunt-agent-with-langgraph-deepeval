@@ -38,6 +38,13 @@ cp settings.example.toml settings.toml
 
 A salary range is compared by its top, so 110-150k passes a 130k minimum. Set `compare = "bottom"` to be stricter. Jobs with no salary are shown as "Not posted"; set `show_if_not_posted = false` to drop them.
 
+Run every command below from the project folder, with the virtual environment turned on. A new Terminal window starts without it, and then you get `command not found: job-hunt`. Turn it on again with:
+
+```bash
+cd job-hunt-agent-with-langgraph-deepeval
+source venv/bin/activate
+```
+
 **2. Add your CV.** Keep the headings and replace the text. Git ignores this file.
 
 ```bash
@@ -59,7 +66,7 @@ cp .env.example .env
 
 These are API keys, billed separately from a ChatGPT or Claude subscription. With `MODEL` empty, simple rules read the posts, and tailoring only reorders your CV without rewording it.
 
-**4. Set up Telegram.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token in `.env`. Then get your chat id:
+**4. Set up Telegram.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and put the token in `.env`. Then get your chat id. Run this, open the link it shows, and send your bot any message. It prints a `TELEGRAM_CHAT_ID=...` line to add to `.env`:
 
 ```bash
 job-hunt setup-telegram
