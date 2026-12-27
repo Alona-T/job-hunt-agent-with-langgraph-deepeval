@@ -29,12 +29,19 @@ It shows three matches out of eight jobs. Answer `y` to one, then open the PDF a
 cp -n settings.example.toml settings.toml
 ```
 
-| Filter | Example setting |
-| --- | --- |
-| Titles | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
-| Location | Remote in Canada or the US, or hybrid / onsite in Greater Vancouver |
-| Salary | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
-| Posted | In the last 60 days, or reposted in the last 30 |
+Every filter is a setting in your `settings.toml`, and the code holds no personal values. Git ignores `settings.toml`, so your choices stay on your computer. The example is a QA engineer in Vancouver:
+
+| Filter | Setting | Example value |
+| --- | --- | --- |
+| Titles | `[titles] include`, `exclude` | Senior SDET, QA Lead, QA Manager, Senior Software QA Engineer, Senior AI QA Engineer |
+| Remote | `[location] remote_countries` | `["CA", "US"]`: remote jobs open to people in Canada or the US. Use `["CA"]` if you can only work in Canada, or `[]` to skip remote jobs |
+| Hybrid / onsite | `[location] cities`, `region` | Cities in Greater Vancouver, in BC |
+| Salary | `[salary] minimum`, `currency`, `exchange_rates` | At least 130,000 CAD a year. Other currencies and hourly pay are converted |
+| Posted | `[posted] max_age_days`, `reposted_max_age_days` | In the last 60 days, or reposted in the last 30 |
+| Job boards | `[sources]` | Company boards on Greenhouse, Lever and Ashby, plus Himalayas and We Work Remotely |
+| Scan schedule | `[bot] scan_every_hours` | Every 12 hours |
+
+A typo or unknown setting stops the app with a message that names it. Run `job-hunt check` to see which settings it loaded. If a remote job is listed in a country not on your list, but its text says it also hires in yours, you see it as unverified with that sentence quoted, so you can decide.
 
 A salary range is compared by its top, so 110-150k passes a 130k minimum. Set `compare = "bottom"` to be stricter. Jobs with no salary are shown as "Not posted"; set `show_if_not_posted = false` to drop them.
 
