@@ -296,3 +296,35 @@ def test_skip_list_links_keep_the_job_part_of_the_address():
 
     assert job("https://indeed.com/viewjob?jk=abc") in seen
     assert job("https://www.indeed.com/viewjob?jk=other") not in seen
+
+
+def test_outcome_column_has_a_dropdown_and_old_files_get_it(agent, paths):
+    from openpyxl import Workbook
+
+    from job_hunt_agent.tracker import OUTCOMES
+
+    job, other = (d.job for d in agent.scan()["selected"][:2])
+    # A tracker made before the Outcome column, with a note you typed.
+    old = Workbook()
+    old.remove(old.active)
+    applied = old.create_sheet("Applied")
+    applied.append(
+        ["Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer", "Job ID"]
+    )
+    applied.append([None, job.title, job.company, "x", "y", "HR call Friday", None, job.id])
+    old.create_sheet("Rejected").append(["Date", "Position", "Company", "Salary", "Job ID"])
+    paths.tracker.parent.mkdir(parents=True, exist_ok=True)
+    old.save(paths.tracker)
+
+    tracker = Tracker(paths.tracker)
+    assert not tracker.add_applied(job, "x", "y")  # still known by its Job ID
+    assert tracker.add_applied(other, "x", "y")
+    sheet = load_workbook(paths.tracker)["Applied"]
+    header = [c.value for c in sheet[1]]
+    assert header[-2:] == ["Outcome", "Job ID"]
+    assert sheet.cell(2, header.index("Interviews") + 1).value == "HR call Friday"
+    assert sheet.cell(2, header.index("Job ID") + 1).value == job.id
+    assert sheet.cell(3, header.index("Job ID") + 1).value == other.id
+    [rule] = sheet.data_validations.dataValidation
+    assert rule.formula1 == '"' + ",".join(OUTCOMES) + '"'
+    assert str(rule.sqref) == "H2:H1000"

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from .models import Job
 
@@ -18,10 +19,13 @@ APPLIED = "Applied"
 REJECTED = "Rejected"
 COLUMNS = {
     APPLIED: [
-        "Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer", "Job ID",
+        "Date", "Position", "Company", "Salary", "Feedback on CV", "Interviews", "Offer", "Outcome",
+        "Job ID",
     ],
     REJECTED: ["Date", "Position", "Company", "Salary", "Job ID"],
 }  # fmt: skip
+# How far an application got. You pick one in Excel; the agent leaves it empty.
+OUTCOMES = ["CV rejected", "1st round (HR)", "Tech round(s)", "Offer"]
 WIDTHS = {"Date": 12, "Position": 38, "Company": 24, "Salary": 28, "Feedback on CV": 60}
 
 
@@ -34,7 +38,7 @@ class Tracker:
         self.path = path
 
     def add_applied(self, job: Job, salary: str, feedback: str) -> bool:
-        return self._add(APPLIED, job, [salary, feedback, "", ""])
+        return self._add(APPLIED, job, [salary, feedback, "", "", ""])
 
     def add_rejected(self, job: Job, salary: str) -> bool:
         return self._add(REJECTED, job, [salary])
@@ -45,6 +49,8 @@ class Tracker:
         if self.path.with_name(f"~${self.path.name}").exists():
             raise TrackerBusy(f"{self.path.name} is open. Close it and try again.")
         book = self._open()
+        if _add_outcome_column(book[APPLIED]):
+            self._save(book)
         for sheet in (book[APPLIED], book[REJECTED]):
             header = [cell.value for cell in sheet[1]]
             if "Job ID" in header:
@@ -79,6 +85,7 @@ class Tracker:
                 cell.fill = PatternFill("solid", fgColor="DDEBF7")
                 sheet.column_dimensions[cell.column_letter].width = WIDTHS.get(cell.value, 18)
                 sheet.column_dimensions[cell.column_letter].hidden = cell.value == "Job ID"
+        _outcome_dropdown(book[APPLIED])
         return book
 
     def _save(self, book: Workbook) -> None:
@@ -90,3 +97,30 @@ class Tracker:
             temporary.replace(self.path)
         except PermissionError as err:
             raise TrackerBusy(f"{self.path.name} is open. Close it and try again.") from err
+
+
+def _outcome_dropdown(sheet) -> None:
+    header = [cell.value for cell in sheet[1]]
+    letter = sheet.cell(1, header.index("Outcome") + 1).column_letter
+    choices = DataValidation(type="list", formula1='"' + ",".join(OUTCOMES) + '"', allow_blank=True)
+    choices.add(f"{letter}2:{letter}1000")
+    sheet.add_data_validation(choices)
+
+
+def _add_outcome_column(sheet) -> bool:
+    """A tracker made before the Outcome column gets one, just before Job ID."""
+    header = [cell.value for cell in sheet[1]]
+    if "Outcome" in header or "Job ID" not in header:
+        return False
+    column = header.index("Job ID") + 1
+    sheet.insert_cols(column)
+    title = sheet.cell(1, column, "Outcome")
+    title.font = Font(bold=True)
+    title.fill = PatternFill("solid", fgColor="DDEBF7")
+    letter = title.column_letter
+    sheet.column_dimensions[letter].width = 18
+    sheet.column_dimensions[letter].hidden = False
+    job_id = sheet.cell(1, column + 1).column_letter
+    sheet.column_dimensions[job_id].hidden = True
+    _outcome_dropdown(sheet)
+    return True

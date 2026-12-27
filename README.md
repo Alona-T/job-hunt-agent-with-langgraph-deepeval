@@ -133,7 +133,7 @@ flowchart LR
 - **Three outcomes, not two.** If a fact is missing, or the board says "remote" and the text mentions office days, the job is *unverified*. You see it in a separate list with the reason.
 - **It waits for you.** Each job is its own LangGraph run, paused with `interrupt()` and saved in SQLite. You can answer a week later, or after a restart.
 - **The CV stays true.** The model may only pick, order and reword your bullets and write the summary. Code copies employers, dates, education and every skill. A reworded line with a new number, name or tool is sent back once, and then replaced by your own wording. The PDF is at most two pages. Edit [`cv.typ`](job_hunt_agent/cv.typ) to change its look.
-- **The spreadsheet is yours.** `output/job_tracker.xlsx` has an Applied tab (date, position, company, salary, feedback on CV, interviews, offer) and a Rejected tab (date, position, company, salary). The agent only adds rows and never edits one.
+- **The spreadsheet is yours.** `output/job_tracker.xlsx` has an Applied tab (date, position, company, salary, feedback on CV, interviews, offer, outcome) and a Rejected tab (date, position, company, salary). Outcome is a dropdown you fill in: CV rejected, 1st round (HR), Tech round(s) or Offer. The agent only adds rows and never edits one. A tracker made before the Outcome column gets it the next time a row is added.
 
 ## Evals
 
