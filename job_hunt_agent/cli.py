@@ -63,7 +63,10 @@ def check(args: argparse.Namespace) -> None:
     """Shows what is set up. Makes no request except one small one to your model."""
     secrets, prefs = Secrets(), load_preferences()
     print(f"Settings: {settings_path().name}")
-    print(f"CV:       {Paths.real().cv}")
+    paths = Paths.real(prefs.files.folder)
+    print(f"CV:       {paths.cv}")
+    print(f"Tracker:  {paths.tracker}")
+    print(f"CVs:      {paths.cvs}")
     agent = Agent.from_settings(secrets)
     names = [s.name for s in agent.scan_deps.sources]
     print(f"Sources:  {len(names)} ({', '.join(n for n in names if '/' not in n)}, company boards)")

@@ -87,7 +87,9 @@ Acme,Senior SDET,https://jobs.lever.co/acme/123
 Example Co,QA Manager,
 ```
 
-**6. Start it.**
+**6. Optional: open your tracker on your phone.** Set `[files] folder` in `settings.toml` to a synced folder, such as iCloud Drive (`"~/Library/Mobile Documents/com~apple~CloudDocs/job-hunt"`) or a Google Drive folder. The tracker and a `cvs` folder go there. The agent's own memory (`output/jobs.sqlite3`) stays in the project.
+
+**7. Start it.**
 
 ```bash
 job-hunt check    # shows what is set up and tests the model

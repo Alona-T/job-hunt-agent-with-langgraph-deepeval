@@ -50,6 +50,12 @@ reposted_max_age_days = 30
 [bot]
 scan_every_hours = 12
 
+[files]
+# Where your tracker (job_tracker.xlsx) and tailored CVs (cvs/) go. Empty means the
+# project's output folder. A synced folder lets you open them on your phone, e.g.
+# iCloud Drive: "~/Library/Mobile Documents/com~apple~CloudDocs/job-hunt"
+folder = ""
+
 [sources]
 # Company job boards. The name is the last part of the board's web address:
 # boards.greenhouse.io/NAME, jobs.lever.co/NAME, jobs.ashbyhq.com/NAME.
