@@ -64,9 +64,15 @@ def check(args: argparse.Namespace) -> None:
     secrets, prefs = Secrets(), load_preferences()
     print(f"Settings: {settings_path().name}")
     print(f"CV:       {Paths.real().cv}")
-    names = [s.name for s in Agent.from_settings(secrets).scan_deps.sources]
+    agent = Agent.from_settings(secrets)
+    names = [s.name for s in agent.scan_deps.sources]
     print(f"Sources:  {len(names)} ({', '.join(n for n in names if '/' not in n)}, company boards)")
     print(f"Titles:   {', '.join(prefs.titles.include)}")
+    print(
+        f"Skip:     {len(agent.seen)} jobs from data/seen_jobs.csv"
+        if len(agent.seen)
+        else "Skip:     none (add data/seen_jobs.csv to skip jobs you already have)"
+    )
     print(f"Telegram: {'ready' if secrets.telegram_chat_id else 'not set up'}")
     if secrets.model:
         reply = load_model(secrets.model).invoke("Reply with the word ready.")

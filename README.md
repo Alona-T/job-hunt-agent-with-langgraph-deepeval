@@ -79,7 +79,15 @@ These are API keys, billed separately from a ChatGPT or Claude subscription. Wit
 job-hunt setup-telegram
 ```
 
-**5. Start it.**
+**5. Optional: skip jobs you already have.** If you tracked jobs somewhere else, export that sheet as CSV and save it as `data/seen_jobs.csv`. It needs a company column and a title column (`Company`, `Title` or `Role`); a link column (`Link`, `URL` or `Posting`) helps. Other columns are ignored. A job matches by its link, or by company and title, so "Sr. SDET" at "Acme Inc." matches "Senior SDET" at "Acme". The bot never sends these. Git ignores the file.
+
+```csv
+Company,Title,Link
+Acme,Senior SDET,https://jobs.lever.co/acme/123
+Example Co,QA Manager,
+```
+
+**6. Start it.**
 
 ```bash
 job-hunt check    # shows what is set up and tests the model
