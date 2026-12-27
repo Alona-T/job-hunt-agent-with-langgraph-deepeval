@@ -146,13 +146,13 @@ class Paths:
 
     @classmethod
     def real(cls, folder: str = "") -> Paths:
+        files = Path(folder).expanduser() if folder else None
+        if files and not files.parent.exists():
+            raise ConfigError(f"[files] folder: {files.parent} does not exist.")
         cv = DATA_DIR / "master_cv.md"
         if not cv.exists():
             raise ConfigError(
                 "Add your CV first: cp -n data/master_cv.example.md data/master_cv.md, "
                 "then replace the sample text with your own."
             )
-        files = Path(folder).expanduser() if folder else None
-        if files and not files.parent.exists():
-            raise ConfigError(f"[files] folder: {files.parent} does not exist.")
         return cls(cv, ROOT / "output", DATA_DIR / "seen_jobs.csv", files)
