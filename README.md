@@ -26,7 +26,7 @@ It shows three matches out of eight jobs. Answer `y` to one, then open the PDF a
 **1. Say what you want.** Copy the example settings and edit the copy.
 
 ```bash
-cp settings.example.toml settings.toml
+cp -n settings.example.toml settings.toml
 ```
 
 | Filter | Example setting |
@@ -48,13 +48,13 @@ source venv/bin/activate
 **2. Add your CV.** Keep the headings and replace the text. Git ignores this file.
 
 ```bash
-cp data/master_cv.example.md data/master_cv.md
+cp -n data/master_cv.example.md data/master_cv.md
 ```
 
 **3. Pick a model and add keys.**
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 ```
 
 | `MODEL` in `.env` | Key | Extra install |
